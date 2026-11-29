@@ -15,13 +15,15 @@ import matplotlib as mpl
 import seaborn as sns
 import os, time
 from fnmatch import fnmatch
-from multiprocessing import cpu_count, Pool
+from multiprocessing import Pool
 from tqdm import tqdm
 from _utils.adatatools import subset_h5ad
 from _utils.logger import logger
 log = logger()
 from _utils.path import project, toolbox
 proj = project(); tool = toolbox()
+from _utils.slurm import get_slurm_config
+n_cpu, mem = get_slurm_config()
 from _plots.corr_heatmap import corr_heatmap, corr_heatmap_wide_format
 from _plots.colourcode_scatterplot import scatterplot_noaxis, scatterplot_adata
 from _plots.regplot import temporal_regplot
@@ -175,7 +177,7 @@ def factor_embedding(scores, adata, out_fig, embedding_key = ['X_umap'], force =
         ]
         tasks = [task for task in tasks if not os.path.isfile(task[4]) or force]
         if len(tasks) == 0: continue
-        pool = Pool(min(max(cpu_count(), 8), len(tasks)))
+        pool = Pool(min(n_cpu, len(tasks)))
         try: _ = list(tqdm(pool.imap(_plot_factor_embedding, tasks), total = len(tasks),
                 desc = f'Plotting factor embedding regression in {emb_key} space'))
         except: 
@@ -218,7 +220,7 @@ def factor_time_reg(scores, adata, out_fig, cell_type_key, time_keys = ['pseudot
         ]
         tasks = [task for task in tasks if not (os.path.isfile(task[5]) and os.path.isfile(task[6]) and not force)]
         if len(tasks) == 0: continue
-        pool = Pool(min(max(cpu_count(), 8), len(tasks)))
+        pool = Pool(min(n_cpu, len(tasks)))
         try: _ = list(tqdm(pool.imap(_plot_factor_time_reg, tasks), total = len(tasks),
                 desc = f'Plotting factor temporal regression for {time_key}'))
         except:

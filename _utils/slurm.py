@@ -432,7 +432,7 @@ def get_slurm_config():
     page_size = os.sysconf("SC_PAGE_SIZE")
     total_mem_bytes = pages * page_size
 
-    n_cpu_per_task = int(os.environ['SLURM_CPUS_PER_TASK']) if 'SLURM_CPUS_PER_TASK' in os.environ else os.cpu_count()
+    n_cpu_per_task = int(os.environ['SLURM_CPUS_PER_TASK']) if 'SLURM_CPUS_PER_TASK' in os.environ else 4 # use max 4 CPUs in interactive mode
     n_cpu_on_node = int(os.environ['SLURM_CPUS_ON_NODE']) if 'SLURM_CPUS_ON_NODE' in os.environ else os.cpu_count()
 
     mem_per_task_mb = int(os.environ['SLURM_MEM_PER_CPU']) * n_cpu_per_task if 'SLURM_MEM_PER_CPU' in os.environ else \
