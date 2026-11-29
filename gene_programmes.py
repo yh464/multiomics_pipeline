@@ -268,12 +268,13 @@ def cnmf_downstream(usages, loadings, adata, cell_type, outdir, prefix, k_optim,
     log.log(f'cNMF factor importance analysis saved to {out_fcat} and {out_fcat_fig}', calling_file = 'run_cnmf')
 
     # correlation and enrichment analysis
-    factor_correlation(loadings, out_corr, out_corr_fig)
-    log.log(f'cNMF factor correlation plot saved to {out_corr_fig}', calling_file = 'run_cnmf')
-    if not os.path.isfile(out_enrichr) or force:
-        enrichr_res = factor_enrichr(loadings, top_negative = False)
-        enrichr_res.to_csv(out_enrichr, sep = '\t', index = False, header = True)
-    log.log(f'cNMF factor enrichment analysis saved to {out_enrichr}', calling_file = 'run_cnmf')
+    if loadings is not None:
+        factor_correlation(loadings, out_corr, out_corr_fig)
+        log.log(f'cNMF factor correlation plot saved to {out_corr_fig}', calling_file = 'run_cnmf')
+        if not os.path.isfile(out_enrichr) or force:
+            enrichr_res = factor_enrichr(loadings, top_negative = False)
+            enrichr_res.to_csv(out_enrichr, sep = '\t', index = False, header = True)
+        log.log(f'cNMF factor enrichment analysis saved to {out_enrichr}', calling_file = 'run_cnmf')
 
 def cnmf_project(dataset, prefix, cnmf_obj, h5ad_raw, 
         projection_dataset, projection_prefix, k, dt, 
@@ -303,8 +304,8 @@ def cnmf_project(dataset, prefix, cnmf_obj, h5ad_raw,
         tpm_stats = pd.DataFrame(**np.load(cnmf_obj_proj.paths['tpm_stats'], allow_pickle = True))
         proj_spectra_tpm = proj_spectra_tpm.div(tpm_stats.loc[proj_spectra_tpm.columns, '__std'], axis = 1)
         projected_usages = cnmf_obj_proj.refit_usage(adata_tpm.X, proj_spectra_tpm.values.astype(adata_tpm.X.dtype))
-        projection_loadings = pd.read_table(projection_loadings, index_col = 0) # after transpose, columns = genes, index = factors
-        projection_loadings = projection_loadings.loc[:, projection_loadings.columns.intersection(adata_tpm.var_names)]
+        # projection_loadings = pd.read_table(projection_loadings, index_col = 0) # after transpose, columns = genes, index = factors
+        # projection_loadings = projection_loadings.loc[:, projection_loadings.columns.intersection(adata_tpm.var_names)]
         # nmf = NMF(n_components = projection_loadings.shape[0], init = 'random', random_state = seed, max_iter = 1000)
         # nmf.components_ = projection_loadings.values.astype(adata_normalised.X.dtype)
         # projected_usages = nmf.transform(adata_normalised.X)
@@ -313,10 +314,10 @@ def cnmf_project(dataset, prefix, cnmf_obj, h5ad_raw,
         projected_usages.to_csv(projected_usages_file, sep = '\t', index = True, header = True)
     else:
         projected_usages = pd.read_table(projected_usages_file, index_col = 0)
-        projection_loadings = pd.read_table(projection_loadings, index_col = 0)
-        projection_loadings = projection_loadings.loc[:, projection_loadings.columns.intersection(adata.var_names)]
-    with open(f'{outdir}/{projected_prefix}/{projected_prefix}_cnmf_k{projection_loadings.shape[0]}_enrichr.txt', 'w') as f: print('', file = f)
-    cnmf_downstream(projected_usages, projection_loadings.T, adata, cell_type, outdir, projected_prefix, projection_loadings.shape[0], 
+    #     projection_loadings = pd.read_table(projection_loadings, index_col = 0)
+    #     projection_loadings = projection_loadings.loc[:, projection_loadings.columns.intersection(adata.var_names)]
+    # with open(f'{outdir}/{projected_prefix}/{projected_prefix}_cnmf_k{projection_loadings.shape[0]}_enrichr.txt', 'w') as f: print('', file = f)
+    cnmf_downstream(projected_usages, None, adata, cell_type, outdir, projected_prefix, projection_loadings.shape[0], 
         embedding, time_key, force)
 
 def run_cnmf(dataset, prefix, outdir, n_components = range(5, 41, 1), density_threshold = 0.1, n_genes = 2000,
@@ -509,9 +510,10 @@ def run_cnmf(dataset, prefix, outdir, n_components = range(5, 41, 1), density_th
         log.log(f'cNMF k-selection and local density plots saved to {cnmf_plot_prefix}.pdf', calling_file = 'run_cnmf')
 
     # downstream analyses
+    # do not save spectra TPM for MAGMA analysis as it is just highly expressed genes, mostly housekeeping genes
     usages = pd.read_table(cnmf_obj.paths['consensus_usages__txt'].replace(r'%d', str(k_optim)).replace(r'%s', density_threshold_str), index_col = 0)
     loadings = pd.read_table(cnmf_obj.paths['consensus_spectra__txt'].replace(r'%d', str(k_optim)).replace(r'%s', density_threshold_str), index_col = 0).T
-    spectra_tpm = pd.read_table(cnmf_obj.paths['gene_spectra_tpm__txt'].replace(r'%d', str(k_optim)).replace(r'%s', density_threshold_str), index_col = 0).T
+    # spectra_tpm = pd.read_table(cnmf_obj.paths['gene_spectra_tpm__txt'].replace(r'%d', str(k_optim)).replace(r'%s', density_threshold_str), index_col = 0).T
     spectra_score = pd.read_table(cnmf_obj.paths['gene_spectra_score__txt'].replace(r'%d', str(k_optim)).replace(r'%s', density_threshold_str), index_col = 0).T
     adata = sc.read_h5ad(h5ad_raw, 'r')
     cnmf_downstream(usages, spectra_score, adata, cell_type, outdir, prefix, k_optim, embedding, time_key, force)
@@ -523,15 +525,15 @@ def run_cnmf(dataset, prefix, outdir, n_components = range(5, 41, 1), density_th
         loadings.index.name = 'gene'
         loadings.columns = [f'{prefix}.cnmf_k{k_optim}.F{i+1}' for i in range(loadings.shape[1])]
         loadings.to_csv(f'{save_prefix}.txt', sep = '\t', index = True, header = True)
-        spectra_tpm.index.name = 'gene'
-        spectra_tpm.columns = [f'{prefix}.cnmf_k{k_optim}.F{i+1}.spectra_tpm' for i in range(spectra_tpm.shape[1])]
-        spectra_tpm.to_csv(f'{save_prefix}.spectra_tpm.txt', sep = '\t', index = True, header = True)
+        # spectra_tpm.index.name = 'gene'
+        # spectra_tpm.columns = [f'{prefix}.cnmf_k{k_optim}.F{i+1}.spectra_tpm' for i in range(spectra_tpm.shape[1])]
+        # spectra_tpm.to_csv(f'{save_prefix}.spectra_tpm.txt', sep = '\t', index = True, header = True)
         spectra_score.index.name = 'gene'
         spectra_score.columns = [f'{prefix}.cnmf_k{k_optim}.F{i+1}.spectra_score' for i in range(spectra_score.shape[1])]
         spectra_score.to_csv(f'{save_prefix}.spectra_score.txt', sep = '\t', index = True, header = True)
         log.log(f'Formatted cNMF loadings for MAGMA GSEA analysis saved to:', calling_file = 'run_cnmf')
         log.log(f'    {save_prefix}.txt', calling_file = 'run_cnmf')
-        log.log(f'    {save_prefix}.spectra_tpm.txt', calling_file = 'run_cnmf')
+        # log.log(f'    {save_prefix}.spectra_tpm.txt', calling_file = 'run_cnmf')
         log.log(f'    {save_prefix}.spectra_score.txt', calling_file = 'run_cnmf')
 
     # enforce projection using available loadings from projection_dataset/projection_prefix
