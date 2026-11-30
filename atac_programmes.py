@@ -343,13 +343,14 @@ def _generate_cistopic_bin_topics(dataset, prefix, outdir, n_components = range(
         del norm_imputed_obj, imputed_acc_obj; gc.collect()
         # re-impute using just HVPs to save memory
         imputed_acc_obj = impute_accessibility(cistopic_obj, selected_cells = None, selected_regions = hvp, scale_factor = 1e6)
+        
         log.log(f'Found {len(hvp)} highly variable peaks for {dataset}/{prefix}', calling_file = 'run_cistopic')
         for ct in tqdm(cell_type, desc = f'Identifying DARs for {dataset}/{prefix}'):
             if os.path.isfile(f'{outdir}/{prefix}.cistopic.dar.{ct}.pkl') and not force: continue
             log.log(f'Identifying DARs for {ct} in {dataset}/{prefix}', calling_file = 'run_cistopic')
-            os.environ['RAY_memory_usage_threshold'] = '0.99'
+            os.environ['RAY_memory_usage_threshold'] = '0.95'
             markers_dict = find_diff_features(cistopic_obj, imputed_acc_obj, # the imputed_acc_obj only contains HVPs, no need to specify var_features
-                variable = ct, n_cpu = max(int(n_cpu/4), 1) if not memory_constraint else 1, split_pattern = '-', # Ray will spill objects near memory limit
+                variable = ct, n_cpu = max(int(n_cpu/2), 1), split_pattern = '-',
                 _temp_dir = '/rds/user/yh464/hpc-work/temp/ray') # must use a short path name as ray has a limit of 107 bytes for the tmpdir
             with open(f'{outdir}/{prefix}.cistopic.dar.{ct}.pkl', 'wb') as f: pickle.dump(markers_dict, f)
     dar = pickle.load(open(f'{outdir}/{prefix}.cistopic.dar.{cell_type[0]}.pkl', 'rb'))
