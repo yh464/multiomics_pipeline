@@ -251,7 +251,7 @@ def downsample_h5ad(h5ad_in, h5ad_out, downsample = -1, group_by = None, seed = 
     if downsample == 0: os.symlink(h5ad_in, h5ad_out)
     import scanpy as sc
     adata = sc.read_h5ad(h5ad_in, 'r')
-    selected_cells = downsample_adata(adata, downsample = downsample, group_by = group_by, seed = seed)
+    selected_cells = downsample_adata(adata, downsample = downsample, group_by = group_by, seed = seed, index_only = True)
     if len(selected_cells) == adata.shape[0]: os.symlink(h5ad_in, h5ad_out)
     log.log(f'Downsampling {h5ad_in} to {len(selected_cells)} cells and saving to {h5ad_out}', calling_file = 'downsample_h5ad')
     adata_sub = adata[selected_cells, :].to_memory()
