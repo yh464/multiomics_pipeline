@@ -247,6 +247,14 @@ def subset_h5ad(h5ad_in, h5ad_out, gene_subset = None, cell_subset = None):
     sc.write(h5ad_out, adata_sub)
     adata.file.close()
 
+def downsample_h5ad(h5ad_in, h5ad_out, downsample = -1, group_by = None, seed = 19260817):
+    if downsample == 0: return h5ad_in
+    adata = read_lazy(h5ad_in, obs = True, var = False, obsm = False)
+    selected_cells = downsample_adata(adata, downsample = downsample, group_by = group_by, index_only = True, seed = seed)
+    if len(selected_cells) == adata.shape[0]: return h5ad_in
+    subset_h5ad(h5ad_in, h5ad_out, cell_subset = selected_cells)
+    return h5ad_out
+
 # functions for in-memory anndata operations
 def downsample_adata(adata, downsample = -1, group_by = None, index_only = False, seed = 19260817):
     import scanpy as sc

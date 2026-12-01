@@ -17,7 +17,7 @@ tool = toolbox()
 from _utils.slurm import array_submitter, add_slurm_args_dec
 from atac_programmes import add_cmd_args, check_cistopic_complete, check_scopen_complete
 add_cmd_args = add_slurm_args_dec(add_cmd_args)
-from _utils.adatatools import select_metadata_cols, check_atac, downsample_adata, subset_h5ad
+from _utils.adatatools import select_metadata_cols, check_atac, downsample_h5ad
 
 def main(args):
     cistopic_prep_submitter = array_submitter(name = 'cistopic_prep_batch_' + '_'.join(args.datasets),
@@ -104,12 +104,11 @@ def main(args):
         if args.cicero:
             if args.downsample != 0:
                 # R may not be able to read h5ad files more than 2^31 positive values
-                selected_cells = downsample_adata(proj.to_pathname('raw', dataset = dataset, prefix = prefix), args.downsample, group_by = selected_cell_types, index_only = True)
-                all_cells = downsample_adata(proj.to_pathname('raw', dataset = dataset, prefix = prefix), 0, group_by = selected_cell_types, index_only = True)
-                if len(selected_cells) != len(all_cells):
-                    input_file = f'{tmpdir}/{dataset}_{prefix}_downsampled.h5ad'
-                    if not os.path.isfile(input_file) or args.force: subset_h5ad(proj.to_pathname('raw', dataset = dataset, prefix = prefix), input_file, cell_subset = selected_cells)
-                else: input_file = proj.to_pathname('raw', dataset = dataset, prefix = prefix)
+                input_file = f'{tmpdir}/{dataset}_{prefix}_downsampled.h5ad'
+                if not os.path.isfile(input_file) or args.force: 
+                    downsample_h5ad(proj.to_pathname('raw', dataset = dataset, prefix = prefix), input_file,
+                        downsample = args.downsample, group_by = selected_cell_types)
+                if not os.path.isfile(input_file): input_file = proj.to_pathname('raw', dataset = dataset, prefix = prefix) # if the file is not downsampled
             else: input_file = proj.to_pathname('raw', dataset = dataset, prefix = prefix)
             cmd = ['Rscript', 'atac_programmes.r', '--in', input_file, 
                 '--out', os.path.dirname(proj.to_pathname('atac_programmes_cicero', dataset = dataset, prefix = prefix)) + f'/{prefix}', '--cicero',
