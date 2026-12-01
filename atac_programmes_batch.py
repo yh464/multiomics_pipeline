@@ -105,7 +105,8 @@ def main(args):
             all_cicero_cmds = []
             if args.downsample != 0:
                 input_file = f'{tmpdir}/{dataset}_{prefix}_downsampled.h5ad'
-                prep = ['python', 'atac_programmes.py', dataset, prefix, '--downsample_only', input_file, '--downsample', str(args.downsample)]
+                prep = ['python', 'atac_programmes.py', dataset, prefix, '--downsample_only', input_file, '--downsample', str(args.downsample), 
+                        '--cell_type'] + selected_cell_types
                 all_cicero_cmds.append(' '.join(prep))
             else: input_file = proj.to_pathname('raw', dataset = dataset, prefix = prefix)
             cmd = ['Rscript', 'atac_programmes.r', '--in', input_file, 
