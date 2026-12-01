@@ -22,7 +22,7 @@ import matplotlib.pyplot as plt
 # sns.set_theme(style = 'ticks', font_scale = 1.2, palette = 'colorblind')
 # mpl.rcParams['font.family'] = 'Arial'
 
-from _utils.adatatools import downsample_adata
+from _utils.adatatools import downsample_adata, downsample_h5ad
 from _utils.slurm import get_slurm_config
 n_cpu, mem = get_slurm_config() # memory in MB
 from _utils.logger import logger
@@ -677,6 +677,12 @@ def run_scopen(dataset, prefix, outdir, n_components = range(25, 501, 25), n_pea
 
 @log.profile
 def main(args):
+    if args.downsample_only:
+        os.makedirs(os.path.dirname(args.downsample_only), exist_ok = True)
+        if os.path.isfile(args.downsample_only) and not args.force: return
+        downsample_h5ad(proj.to_pathname('raw', args.dataset, args.prefix), args.downsample_only, 
+            group_by = args.cell_type[0] if len(args.cell_type) > 0 else None, downsample = args.downsample, seed = 19260817)
+    
     cistopic_outdir = os.path.dirname(proj.to_pathname('atac_programmes_cistopic', args.dataset, args.prefix))
     scopen_outdir = os.path.dirname(proj.to_pathname('atac_programmes_scopen', args.dataset, args.prefix))
     if args.cistopic:
@@ -688,6 +694,7 @@ def main(args):
         run_scopen(args.dataset, args.prefix, scopen_outdir, n_components = args.scopen_components, worker = args.worker,
             cell_type = args.cell_type, embedding = args.embedding, time_key = args.time_key, seed = 19260817,
             force = args.force, savedir = args.magma_out if args.magma else None, top = args.top)
+    
 
 def add_cmd_args(parser):
     parser.add_argument('--cistopic', action = 'store_true', help = 'Run cistopic to identify gene programmes')
@@ -702,6 +709,9 @@ def add_cmd_args(parser):
 
     parser.add_argument('--cicero', action = 'store_true', help = 'Run Cicero to identify co-accessible peaks')
 
+    parser.add_argument('--downsample_only', default = False, type = str,
+        help = 'Specifying a file name here will only downsample cells without running any pipeline')
+    
     parser.add_argument('--downsample', type = int, default = -1, 
         help = 'Downsample cells to this number for cistopic/scOpen (default: -1 = auto, specify 0 for no downsampling)')
     parser.add_argument('--niter', type = int, default = 100, help = 'Number of iterations for cistopic/scOpen (default: 100)')

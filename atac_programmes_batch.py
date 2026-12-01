@@ -17,7 +17,7 @@ tool = toolbox()
 from _utils.slurm import array_submitter, add_slurm_args_dec
 from atac_programmes import add_cmd_args, check_cistopic_complete, check_scopen_complete
 add_cmd_args = add_slurm_args_dec(add_cmd_args)
-from _utils.adatatools import select_metadata_cols, check_atac, downsample_h5ad
+from _utils.adatatools import select_metadata_cols, check_atac
 
 def main(args):
     cistopic_prep_submitter = array_submitter(name = 'cistopic_prep_batch_' + '_'.join(args.datasets),
@@ -102,19 +102,18 @@ def main(args):
                 for c in cmds: scopen_submitter.add(c)
 
         if args.cicero:
+            all_cicero_cmds = []
             if args.downsample != 0:
-                # R may not be able to read h5ad files more than 2^31 positive values
                 input_file = f'{tmpdir}/{dataset}_{prefix}_downsampled.h5ad'
-                if not os.path.isfile(input_file) or args.force: 
-                    downsample_h5ad(proj.to_pathname('raw', dataset = dataset, prefix = prefix), input_file,
-                        downsample = args.downsample, group_by = selected_cell_types[0] if len(selected_cell_types) > 0 else None)
-                if not os.path.isfile(input_file): input_file = proj.to_pathname('raw', dataset = dataset, prefix = prefix) # if the file is not downsampled
+                prep = ['python', 'atac_programmes.py', dataset, prefix, '--downsample_only', input_file, '--downsample', str(args.downsample)]
+                all_cicero_cmds.append(' '.join(prep))
             else: input_file = proj.to_pathname('raw', dataset = dataset, prefix = prefix)
             cmd = ['Rscript', 'atac_programmes.r', '--in', input_file, 
                 '--out', os.path.dirname(proj.to_pathname('atac_programmes_cicero', dataset = dataset, prefix = prefix)) + f'/{prefix}', '--cicero',
                 '--downsample', str(args.downsample), '--cell_type'] + selected_cell_types
-            if getattr(args, 'force'): cmd.append('--force')
-            cicero_submitter.add(' '.join(cmd))
+            all_cicero_cmds.append(' '.join(cmd))
+            if getattr(args, 'force'): all_cicero_cmds = [x + ' --force' for x in all_cicero_cmds]
+            cicero_submitter.add(*all_cicero_cmds)
 
     cistopic_submitter.submit()
     scopen_submitter.submit()

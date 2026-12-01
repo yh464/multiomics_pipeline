@@ -248,12 +248,17 @@ def subset_h5ad(h5ad_in, h5ad_out, gene_subset = None, cell_subset = None):
     adata.file.close()
 
 def downsample_h5ad(h5ad_in, h5ad_out, downsample = -1, group_by = None, seed = 19260817):
-    if downsample == 0: return h5ad_in
-    adata = read_lazy(h5ad_in, obs = True, var = False, obsm = False)
-    selected_cells = downsample_adata(adata, downsample = downsample, group_by = group_by, index_only = True, seed = seed)
-    if len(selected_cells) == adata.shape[0]: return h5ad_in
-    subset_h5ad(h5ad_in, h5ad_out, cell_subset = selected_cells)
-    return h5ad_out
+    if downsample == 0: os.symlink(h5ad_in, h5ad_out)
+    import scanpy as sc
+    adata = sc.read_h5ad(h5ad_in, 'r')
+    selected_cells = downsample_adata(adata, downsample = downsample, group_by = group_by, seed = seed)
+    if len(selected_cells) == adata.shape[0]: os.symlink(h5ad_in, h5ad_out)
+    log.log(f'Downsampling {h5ad_in} to {len(selected_cells)} cells and saving to {h5ad_out}', calling_file = 'downsample_h5ad')
+    adata_sub = adata[selected_cells, :].to_memory()
+    sc.pp.filter_genes(adata_sub, min_cells = 1) # remove genes with zero counts
+    sc.pp.filter_cells(adata_sub, min_genes = 1) # remove cells with zero counts
+    sc.write(h5ad_out, adata_sub)
+    adata.file.close()
 
 # functions for in-memory anndata operations
 def downsample_adata(adata, downsample = -1, group_by = None, index_only = False, seed = 19260817):
