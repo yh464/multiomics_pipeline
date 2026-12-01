@@ -107,7 +107,7 @@ def main(args):
                 input_file = f'{tmpdir}/{dataset}_{prefix}_downsampled.h5ad'
                 if not os.path.isfile(input_file) or args.force: 
                     downsample_h5ad(proj.to_pathname('raw', dataset = dataset, prefix = prefix), input_file,
-                        downsample = args.downsample, group_by = selected_cell_types)
+                        downsample = args.downsample, group_by = selected_cell_types[0] if len(selected_cell_types) > 0 else None)
                 if not os.path.isfile(input_file): input_file = proj.to_pathname('raw', dataset = dataset, prefix = prefix) # if the file is not downsampled
             else: input_file = proj.to_pathname('raw', dataset = dataset, prefix = prefix)
             cmd = ['Rscript', 'atac_programmes.r', '--in', input_file, 
