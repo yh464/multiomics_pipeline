@@ -326,7 +326,7 @@ def _generate_cistopic_bin_topics(dataset, prefix, outdir, n_components = range(
         from pycisTopic.diff_features import impute_accessibility, normalize_scores, find_highly_variable_features, find_diff_features
         log.log(f'Identifying differentially accessible regions for {dataset}/{prefix}', calling_file = 'run_cistopic')
         # this step is memory intensive, need to subset cells if the dataset is large
-        free_bytes = mem * 1024**2 * 0.2 # use 20% of the available memory per matrix
+        free_bytes = mem * 1024**2 * 0.15 # use 15% of the available memory per matrix
         n_cells = int(free_bytes / (adata.shape[1] * 4)) # 4 bytes per float32
         n_peaks = int(free_bytes / (adata.shape[0] * 4)) # 4 bytes per float32
         if adata.shape[0] > n_cells:
