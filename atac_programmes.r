@@ -32,7 +32,10 @@ if (is.na(n_cpu) || n_cpu < 1) n_cpu = parallel::detectCores()
 register(MulticoreParam(n_cpu))
 
 #### Utility to downsample adata ####
-downsample_adata = function(adata, downsample, cell_type = NULL, seed = 19260817) {
+downsample_adata = function(file, downsample, cell_type = NULL, seed = 19260817) {
+    library(anndataR)
+    adata = read_h5ad(file, as = 'HDF5AnnData')
+
     if (downsample == -1 & nrow(adata$obs) > 150000) {
         if (!is.null(cell_type)) {
             downsample = max(1, floor(100000 / length(unique(adata$obs[[cell_type]]))))
@@ -65,14 +68,13 @@ downsample_adata = function(adata, downsample, cell_type = NULL, seed = 19260817
 
 #### Cicero main code ####
 run.cicero = function(args) { # run_cicero is a cicero package function so use dot
-    library(anndataR)
     library(Matrix)
     library(monocle3)
     library(cicero)
     library(tidyverse)
 
     if (length(args$cell_type) > 0) ct = args$cell_type[1] else ct = NULL
-    adata = read_h5ad(args$input, as = 'HDF5AnnData') %>% downsample_adata(downsample = args$downsample, cell_type = ct)
+    adata = downsample_adata(args$input, downsample = args$downsample, cell_type = ct)
 
     # extract all chromosomes contained in the dataset (may contain insertions like GL000220.1)
     chromosomes = adata$var_names %>% str_split_fixed(':', 2) %>% as_tibble() %>% select(V1) %>% distinct() %>% pull()

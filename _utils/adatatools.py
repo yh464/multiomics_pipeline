@@ -230,13 +230,21 @@ def read_lazy(path, obs = True, var = True, obsm = True):
     if obsm: adata.obsm = adata.obsm.to_memory()
     return adata
 
-def subset_h5ad(h5ad_in, h5ad_out, gene_subset):
+def subset_h5ad(h5ad_in, h5ad_out, gene_subset = None, cell_subset = None):
     import scanpy as sc
     if type(gene_subset) == str and os.path.isfile(gene_subset): gene_subset = open(gene_subset).read().splitlines()
+    if type(cell_subset) == str and os.path.isfile(cell_subset): cell_subset = open(cell_subset).read().splitlines()
     adata = sc.read_h5ad(h5ad_in,'r')
-    adata = adata[:, [x for x in gene_subset if x in adata.var_names]].to_memory() # subset to genes in gene_subset that are present in adata
-    adata = adata[:, adata.X.sum(axis = 0) > 0] # subset to genes with at least one non-zero count
-    sc.write(h5ad_out, adata)
+    if gene_subset is None and cell_subset is None: 
+        log.error('No gene or cell subset provided, cannot subset h5ad file', calling_file = 'subset_h5ad')
+        return
+    if gene_subset is None: gene_subset = adata.var_names
+    if cell_subset is None: cell_subset = adata.obs_names
+    adata_sub = adata[adata.obs_names.intersection(cell_subset), adata.var_names.intersection(gene_subset)]
+    if any(adata.var_names.difference(adata_sub.var_names)):
+        adata_sub = adata_sub.to_memory() # convert to in-memory anndata if there is subsetting of genes
+    adata_sub = adata_sub[adata_sub.X.sum(axis = 1) > 0, adata_sub.X.sum(axis = 0) > 0] # subset to genes with at least one non-zero count
+    sc.write(h5ad_out, adata_sub)
     adata.file.close()
 
 # functions for in-memory anndata operations
