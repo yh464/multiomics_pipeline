@@ -104,8 +104,8 @@ def main(args):
         if args.cicero:
             if args.downsample != 0:
                 # R may not be able to read h5ad files more than 2^31 positive values
-                selected_cells = downsample_adata(proj.to_pathname('raw', dataset = dataset, prefix = prefix), args.downsample, cell_type = selected_cell_types, index_only = True)
-                all_cells = downsample_adata(proj.to_pathname('raw', dataset = dataset, prefix = prefix), 0, cell_type = selected_cell_types, index_only = True)
+                selected_cells = downsample_adata(proj.to_pathname('raw', dataset = dataset, prefix = prefix), args.downsample, group_by = selected_cell_types, index_only = True)
+                all_cells = downsample_adata(proj.to_pathname('raw', dataset = dataset, prefix = prefix), 0, group_by = selected_cell_types, index_only = True)
                 if len(selected_cells) != len(all_cells):
                     input_file = f'{tmpdir}/{dataset}_{prefix}_downsampled.h5ad'
                     if not os.path.isfile(input_file) or args.force: subset_h5ad(proj.to_pathname('raw', dataset = dataset, prefix = prefix), input_file, cell_subset = selected_cells)
