@@ -224,7 +224,7 @@ def select_embedding_keys(dataset = None, prefix = None, default = [], adata = N
 # functions for file operations
 def read_lazy(path, obs = True, var = True, obsm = True):
     import anndata as ad
-    adata = ad.read_lazy(path)
+    adata = ad.experimental.read_lazy(path)
     if obs: adata.obs = adata.obs.to_memory()
     if var: adata.var = adata.var.to_memory()
     if obsm: adata.obsm = adata.obsm.to_memory()
