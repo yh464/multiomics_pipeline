@@ -68,13 +68,15 @@ downsample_adata = function(file, downsample, cell_type = NULL, seed = 19260817)
 
 #### Cicero main code ####
 run.cicero = function(args) { # run_cicero is a cicero package function so use dot
+    library(anndataR)
     library(Matrix)
     library(monocle3)
     library(cicero)
     library(tidyverse)
 
     if (length(args$cell_type) > 0) ct = args$cell_type[1] else ct = NULL
-    adata = downsample_adata(args$input, downsample = args$downsample, cell_type = ct)
+    # adata = downsample_adata(args$input, downsample = args$downsample, cell_type = ct)
+    adata = read_h5ad(args$input)
 
     # extract all chromosomes contained in the dataset (may contain insertions like GL000220.1)
     chromosomes = adata$var_names %>% str_split_fixed(':', 2) %>% as_tibble() %>% select(V1) %>% distinct() %>% pull()
