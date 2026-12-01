@@ -328,18 +328,20 @@ def _generate_cistopic_bin_topics(dataset, prefix, outdir, n_components = range(
         # this step is memory intensive, need to subset cells if the dataset is large
         free_bytes = mem * 1024**2 * 0.2 # use 20% of the available memory per matrix
         n_cells = int(free_bytes / (adata.shape[1] * 4)) # 4 bytes per float32
+        n_peaks = int(free_bytes / (adata.shape[0] * 4)) # 4 bytes per float32
         if adata.shape[0] > n_cells:
             selected_cells = downsample_adata(adata, downsample = int(n_cells/adata.obs[cell_type[0]].nunique()) if cell_type else n_cells, 
                 group_by = cell_type[0] if cell_type else None, seed = seed, index_only = True) + '___cisTopic'
             selected_cells = selected_cells.tolist()
             log.log(f'Subsetting to {len(selected_cells)} cells for HVP identification which uses dense matrices', calling_file = 'run_cistopic')
             memory_constraint = True
+            log.log(f'Limiting to {n_peaks} highly variable peaks for HVP identification', calling_file = 'run_cistopic')
         else: selected_cells = None; memory_constraint = False
         imputed_acc_obj = impute_accessibility(cistopic_obj, selected_cells = selected_cells, selected_regions = None, scale_factor = 1e6)
         gc.collect()
         norm_imputed_obj = normalize_scores(imputed_acc_obj, scale_factor = 1e6)
         hvp = find_highly_variable_features(norm_imputed_obj, min_disp = 0.05, min_mean = 0.0125, max_mean = 3, max_disp = np.inf, 
-            n_bins = 20, n_top_features = None, plot = False)
+            n_bins = 20, n_top_features = n_peaks if memory_constraint else None, plot = False)
         del norm_imputed_obj, imputed_acc_obj; gc.collect()
         # re-impute using just HVPs to save memory
         imputed_acc_obj = impute_accessibility(cistopic_obj, selected_cells = None, selected_regions = hvp, scale_factor = 1e6)
@@ -348,7 +350,7 @@ def _generate_cistopic_bin_topics(dataset, prefix, outdir, n_components = range(
         for ct in tqdm(cell_type, desc = f'Identifying DARs for {dataset}/{prefix}'):
             if os.path.isfile(f'{outdir}/{prefix}.cistopic.dar.{ct}.pkl') and not force: continue
             log.log(f'Identifying DARs for {ct} in {dataset}/{prefix}', calling_file = 'run_cistopic')
-            os.environ['RAY_memory_usage_threshold'] = '0.95'
+            os.environ['RAY_memory_usage_threshold'] = '0.97'
             markers_dict = find_diff_features(cistopic_obj, imputed_acc_obj, # the imputed_acc_obj only contains HVPs, no need to specify var_features
                 variable = ct, n_cpu = max(int(n_cpu/2), 1), split_pattern = '-',
                 _temp_dir = '/rds/user/yh464/hpc-work/temp/ray') # must use a short path name as ray has a limit of 107 bytes for the tmpdir
@@ -370,8 +372,8 @@ def _generate_cistopic_bin_topics(dataset, prefix, outdir, n_components = range(
 
     with open(f'{outdir}/{prefix}.cistopic.k_{k_optim}.binarised_topics.txt', 'w') as f:
         for topic, peaks in binarised_topics.items():
-            topic = topic.replace('Topic ', 'Topic_')
-            f.write(f'{topic} ' + ' '.join(peaks.index.tolist()) + '\n')
+            topic = topic.replace(' ', '_').lower()
+            f.write(f'{prefix}.k_{k_optim}.{topic} ' + ' '.join(peaks.index.tolist()) + '\n')
 
             if len(peaks.index) < 1000: log.warn(
                 f'{topic} in {dataset}/{prefix} has only {len(peaks.index)} peaks after binarization, consider using a lower number of topics', 
