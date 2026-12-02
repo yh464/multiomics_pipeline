@@ -97,7 +97,8 @@ run.cicero = function(args) { # run_cicero is a cicero package function so use d
                 return(NA)
             }
         }
-    }) %>% drop_na()
+    })
+    genome.df = genome.df %>% drop_na()
 
     # subset to only include peaks where a chromosome length is available
     adata = adata[, adata$var_names %>% str_split_fixed(':', 2) %>% as_tibble() %>% select(V1) %>% pull() %in% genome.df$chromosome]
