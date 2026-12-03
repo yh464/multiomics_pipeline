@@ -413,34 +413,42 @@ def _run_cistarget_ctx(dataset, prefix, outdir, cell_type, binarised_topics_pr, 
     )
 
     log.log(f'Running pycisTarget for {dataset}/{prefix} using {len(binarised_topics_pr)} topics', calling_file = 'run_cistopic')
-    if not os.path.isfile(topics_outfile) or force:
-        topics_results = {
-            cisTarget(
+    
+    if not os.path.isfile(topics_outfile) or force: topics_results = {}
+    else: 
+        with open(topics_outfile, 'rb') as f: topics_results = dill.load(f)
+    for topic, peaks in tqdm(binarised_topics_pr.items(), desc = f'Running pycisTarget for {dataset}/{prefix} topics', total = len(binarised_topics_pr)):
+        if topic in topics_results and topics_results[topic] is not None and not force: continue
+        try:
+            topics_results[topic] = cisTarget(
                 region_set = peaks, name = topic, species = species,
                 auc_threshold = auc_threshold, nes_threshold = nes_threshold, rank_threshold = rank_threshold, path_to_motif_annotations = motif_annot_path,
                 annotation_version = annot_version, annotation_to_use = annotation_to_use, motif_similarity_fdr = motif_similarity_fdr,
                 orthologous_identity_threshold = orthologous_identity_threshold, motifs_to_use = motifs_to_use
             ).run_ctx(ctx_db)
-            for topic, peaks in binarised_topics_pr.items()
-        }
-        with open(topics_outfile, 'wb') as f: dill.dump(topics_results, f)
-    else: 
-        with open(topics_outfile, 'rb') as f: topics_results = dill.load(f)
+        except:
+            log.warn(f'Topic {topic} only has {len(peaks)} peaks, pycistarget failed')
+            topics_results[topic] = None
+    with open(topics_outfile, 'wb') as f: dill.dump(topics_results, f)
 
     log.log(f'Running pycisTarget for {dataset}/{prefix} using {len(dar_pr)} DARs across {cell_type}', calling_file = 'run_cistopic')
     if not os.path.isfile(dar_outfile) or force:
-        dar_results = {
-            cisTarget(
+        dar_results = {}
+    else:
+        with open(dar_outfile, 'rb') as f: dar_results = dill.load(f)
+    for ct, peaks in tqdm(dar_pr.items(), desc = f'Running pycisTarget for {dataset}/{prefix} DARs', total = len(dar_pr)):
+        if ct in dar_results and dar_results[ct] is not None and not force: continue
+        try:
+            dar_results[ct] = cisTarget(
                 region_set = peaks, name = ct, species = species,
                 auc_threshold = auc_threshold, nes_threshold = nes_threshold, rank_threshold = rank_threshold, path_to_motif_annotations = motif_annot_path,
                 annotation_version = annot_version, annotation_to_use = annotation_to_use, motif_similarity_fdr = motif_similarity_fdr,
                 orthologous_identity_threshold = orthologous_identity_threshold, motifs_to_use = motifs_to_use
             ).run_ctx(ctx_db)
-            for ct, peaks in dar_pr.items()
-        }
-        with open(dar_outfile, 'wb') as f: dill.dump(dar_results, f)
-    else:
-        with open(dar_outfile, 'rb') as f: dar_results = dill.load(f)
+        except Exception as e:
+            log.warn(f'Error running pycisTarget for {ct} in {dataset}/{prefix}: {e}', calling_file = 'run_cistopic')
+            dar_results[ct] = None
+    with open(dar_outfile, 'wb') as f: dill.dump(dar_results, f)
 
     return topics_results, dar_results
 
@@ -466,33 +474,42 @@ def _run_cistarget_dem(dataset, prefix, outdir, cell_type, binarised_topics_pr, 
     
     log.log(f'Running pycisTarget DEM for {dataset}/{prefix} using {len(binarised_topics_pr)} topics', calling_file = 'run_cistopic')
     if not os.path.isfile(topics_outfile) or force:
-        topics_results = {
-            DEM(
+        topics_results = {}
+    else:
+        with open(topics_outfile, 'rb') as f: topics_results = dill.load(f)
+    for topic, peaks in tqdm(binarised_topics_pr.items(), desc = f'Running pycisTarget DEM for {dataset}/{prefix} topics', total = len(binarised_topics_pr)):
+        if topic in topics_results and topics_results[topic] is not None and not force: continue
+        try:
+            topics_results[topic] = DEM(
                 foreground_regions = peaks, background_regions = background_pr, name = topic, 
                 species = species, adjpval_thr = adjpval_thr, log2fc_thr = log2fc_thr, mean_fg_thr = mean_fg_thr, motif_hit_thr = motif_hit_thr,
                 path_to_motif_annotations = motif_annot_path, annotation_version = annot_version, annotation_to_use = annotation_to_use,
                 motif_similarity_fdr = motif_similarity_fdr, orthologous_identity_threshold = orthologous_identity_threshold, motifs_to_use = motifs_to_use
             ).run(dem_db) # run(dem_db, dem_scores) for pycistarget 1.2.0, current version 1.1.0
-            for topic, peaks in binarised_topics_pr.items()
-        }
-        with open(topics_outfile, 'wb') as f: dill.dump(topics_results, f)
-    else:
-        with open(topics_outfile, 'rb') as f: topics_results = dill.load(f)
+        except:
+            log.warn(f'Topic {topic} only has {len(peaks)} peaks, pycistarget DEM failed')
+            topics_results[topic] = None
+    with open(topics_outfile, 'wb') as f: dill.dump(topics_results, f)
+
 
     log.log(f'Running pycisTarget DEM for {dataset}/{prefix} using {len(dar_pr)} DARs across {cell_type}', calling_file = 'run_cistopic')
     if not os.path.isfile(dar_outfile) or force:
-        dar_results = {
-            DEM(
+        dar_results = {}
+    else:
+        with open(dar_outfile, 'rb') as f: dar_results = dill.load(f)
+    for ct, peaks in tqdm(dar_pr.items(), desc = f'Running pycisTarget DEM for {dataset}/{prefix} DARs', total = len(dar_pr)):
+        if ct in dar_results and dar_results[ct] is not None and not force: continue
+        try:
+            dar_results[ct] = DEM(
                 foreground_regions = peaks, background_regions = background_pr, name = ct, 
                 species = species, adjpval_thr = adjpval_thr, log2fc_thr = log2fc_thr, mean_fg_thr = mean_fg_thr, motif_hit_thr = motif_hit_thr,
                 path_to_motif_annotations = motif_annot_path, annotation_version = annot_version, annotation_to_use = annotation_to_use,
                 motif_similarity_fdr = motif_similarity_fdr, orthologous_identity_threshold = orthologous_identity_threshold, motifs_to_use = motifs_to_use
             ).run(dem_db)
-            for ct, peaks in dar_pr.items()
-        }
-        with open(dar_outfile, 'wb') as f: dill.dump(dar_results, f)
-    else:
-        with open(dar_outfile, 'rb') as f: dar_results = dill.load(f)
+        except:
+            log.warn(f'DAR {ct} only has {len(peaks)} peaks, pycistarget DEM failed')
+            dar_results[ct] = None
+    with open(dar_outfile, 'wb') as f: dill.dump(dar_results, f)
 
     return topics_results, dar_results
 
@@ -518,12 +535,12 @@ def run_cistopic(dataset, prefix, outdir, n_components = range(25, 501, 25),
 
     # convert the binarized topics to a dict of pyRanges objects
     import pyranges as pr
-    binarised_topics_pr_unfiltered = {topic: pr.PyRanges(
+    binarised_topics_pr = {topic: pr.PyRanges(
         chromosomes = peaks.index.str.split(':|-').str[0],
         starts = peaks.index.str.split(':|-').str[1].astype(int),
         ends = peaks.index.str.split(':|-').str[2].astype(int))
         for topic, peaks in binarised_topics.items()}
-    dar_pr_unfiltered = {re.sub('[^A-Za-z0-9]+', '_', ct): pr.PyRanges(
+    dar_pr = {re.sub('[^A-Za-z0-9]+', '_', ct): pr.PyRanges(
         chromosomes = peaks.index.str.split(':|-').str[0],
         starts = peaks.index.str.split(':|-').str[1].astype(int),
         ends = peaks.index.str.split(':|-').str[2].astype(int)
@@ -541,21 +558,10 @@ def run_cistopic(dataset, prefix, outdir, n_components = range(25, 501, 25),
     # topics_pygreat_df.to_csv(f'{outdir}/{prefix}.cistopic.k_{k_optim}.pyGREAT.txt', sep = '\t', index = False)
 
     # alternative pipeline: greatpy (using locally built databases)
-    topics_greatpy = greatpy_enrichment_batch(binarised_topics_pr_unfiltered, species = 'hg38')
+    topics_greatpy = greatpy_enrichment_batch(binarised_topics_pr, species = 'hg38')
     topics_greatpy.to_csv(f'{outdir}/{prefix}.cistopic.k_{k_optim}.greatpy.txt', sep = '\t', index = False)
-    dar_greatpy = greatpy_enrichment_batch(dar_pr_unfiltered, species = 'hg38')
+    dar_greatpy = greatpy_enrichment_batch(dar_pr, species = 'hg38')
     dar_greatpy.to_csv(f'{outdir}/{prefix}.cistopic.dar.{cell_type[0]}.greatpy.txt', sep = '\t', index = False)
-
-    # drop all topics / DARs with fewer than 1000 peaks, or pycisTarget may raise an error
-    binarised_topics_pr = {}; dar_pr = {}
-    for topic, peaks in binarised_topics_pr_unfiltered.items():
-        if len(peaks) < 1000:
-            log.warn(f'{topic} in {dataset}/{prefix} has only {len(peaks)} peaks after binarization, skipping pycisTarget analysis', calling_file = 'run_cistopic')
-        else: binarised_topics_pr[topic] = peaks
-    for ct, peaks in dar_pr_unfiltered.items():
-        if len(peaks) < 1000:
-            log.warn(f'DARs for {ct} in {dataset}/{prefix} has only {len(peaks)} peaks after binarization, skipping pycisTarget analysis', calling_file = 'run_cistopic')
-        else: dar_pr[ct] = peaks
 
     # pycisTarget pipeline
     topics_ctx, dar_ctx = _run_cistarget_ctx(dataset, prefix, outdir, cell_type[0], binarised_topics_pr, dar_pr,
