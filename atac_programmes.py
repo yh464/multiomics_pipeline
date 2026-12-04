@@ -455,7 +455,7 @@ def _run_cistarget_ctx(dataset, prefix, outdir, cell_type, binarised_topics_pr, 
 def _run_cistarget_dem(dataset, prefix, outdir, cell_type, binarised_topics_pr, dar_pr, background_pr, dem_db_path, motif_annot_path,
     species = 'homo_sapiens', adjpval_thr = 0.05, log2fc_thr = 1.0, mean_fg_thr = 0.0, motif_hit_thr = None, annot_version = 'v10nr_clust',
     annotation_to_use = ['Direct_annot','Motif_similarity_annot','Orthology_annot','Motif_similarity_and_Orthology_annot'],
-    motif_similarity_fdr = 0.001, orthologous_identity_threshold = 0.5, motifs_to_use = None, force = False):
+    motif_similarity_fdr = 0.001, orthologous_identity_threshold = 0.5, motifs_to_use = None, seed = 19260817, force = False):
     # default arguments are copied from pycistarget package default
 
     import dill
@@ -466,7 +466,7 @@ def _run_cistarget_dem(dataset, prefix, outdir, cell_type, binarised_topics_pr, 
         with open(dar_outfile, 'rb') as f: dar_results = dill.load(f)
         return topics_results, dar_results
 
-    from pycistarget.motif_enrichment_dem import DEMDatabase, DEM
+    from pycistarget.motif_enrichment_dem import DEMDatabase, DEM, get_foreground_and_background_regions
     log.log(f'Creating DEM database from {dem_db_path}')
     dem_db = DEMDatabase(dem_db_path)
     # _, dem_scores = dem_db.get_scores( # merge all regions to read scores from memory
@@ -480,8 +480,12 @@ def _run_cistarget_dem(dataset, prefix, outdir, cell_type, binarised_topics_pr, 
     for topic, peaks in tqdm(binarised_topics_pr.items(), desc = f'Running pycisTarget DEM for {dataset}/{prefix} topics', total = len(binarised_topics_pr)):
         if topic in topics_results and topics_results[topic] is not None and not force: continue
         try:
+            # remove foreground from background
+            fg, bg = get_foreground_and_background_regions(peaks, background_pr, 
+                # default pycistarget DEM parameters, see https://github.com/aertslab/pycistarget/blob/main/src/pycistarget/cli/commands.py
+                balance_number_of_promoters = False, seed = seed) # automatically removes foreground from background
             topics_results[topic] = DEM(
-                foreground_regions = peaks, background_regions = background_pr, name = topic, 
+                foreground_regions = fg, background_regions = bg, name = topic, 
                 species = species, adjpval_thr = adjpval_thr, log2fc_thr = log2fc_thr, mean_fg_thr = mean_fg_thr, motif_hit_thr = motif_hit_thr,
                 path_to_motif_annotations = motif_annot_path, annotation_version = annot_version, annotation_to_use = annotation_to_use,
                 motif_similarity_fdr = motif_similarity_fdr, orthologous_identity_threshold = orthologous_identity_threshold, motifs_to_use = motifs_to_use
@@ -500,8 +504,11 @@ def _run_cistarget_dem(dataset, prefix, outdir, cell_type, binarised_topics_pr, 
     for ct, peaks in tqdm(dar_pr.items(), desc = f'Running pycisTarget DEM for {dataset}/{prefix} DARs', total = len(dar_pr)):
         if ct in dar_results and dar_results[ct] is not None and not force: continue
         try:
+            # remove foreground from background
+            fg, bg = get_foreground_and_background_regions(peaks, background_pr,
+                balance_number_of_promoters = False, seed = seed) # automatically removes foreground from background
             dar_results[ct] = DEM(
-                foreground_regions = peaks, background_regions = background_pr, name = ct, 
+                foreground_regions = fg, background_regions = bg, name = ct, 
                 species = species, adjpval_thr = adjpval_thr, log2fc_thr = log2fc_thr, mean_fg_thr = mean_fg_thr, motif_hit_thr = motif_hit_thr,
                 path_to_motif_annotations = motif_annot_path, annotation_version = annot_version, annotation_to_use = annotation_to_use,
                 motif_similarity_fdr = motif_similarity_fdr, orthologous_identity_threshold = orthologous_identity_threshold, motifs_to_use = motifs_to_use
@@ -581,7 +588,7 @@ def run_cistopic(dataset, prefix, outdir, n_components = range(25, 501, 25),
     topics_dem, dar_dem = _run_cistarget_dem(dataset, prefix, outdir, cell_type[0], binarised_topics_pr, dar_pr, background_pr,
         dem_db_path = f'{scenic_db}/hg38_screen_v10_clust.regions_vs_motifs.scores.feather',
         motif_annot_path = f'{scenic_db}/motifs-v10nr_clust-nr.hgnc-m0.001-o0.0.tbl',
-        force = force) # use default arguments for pycisTarget, which are copied from pycistarget package default
+        seed = seed, force = force) # use default arguments for pycisTarget, which are copied from pycistarget package default
 
     # if all workers have finished, clean cache files that cannot be reused
     for x in glob.glob(f'{outdir}/temp/*state.mallet.gz') + glob.glob(f'{outdir}/temp/*inferencer.mallet') + \
