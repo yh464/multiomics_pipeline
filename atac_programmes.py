@@ -14,6 +14,7 @@ import numpy as np
 import pandas as pd
 from tqdm import tqdm
 import matplotlib.pyplot as plt
+import pyranges as pr
 # import matplotlib as mpl
 # import seaborn as sns
 # from _plots.corr_heatmap import corr_heatmap, corr_heatmap_wide_format
@@ -59,7 +60,6 @@ def _load_go_df():
 
 def _greatpy_enrichment_single_set(args):
     from scipy.stats import binom, hypergeom
-    import pyranges as pr
 
     name, peak_df, regdom_df, size_df, go_df = args
     go_df = go_df.drop_duplicates().dropna()
@@ -405,11 +405,9 @@ def _run_cistarget_ctx(dataset, prefix, outdir, cell_type, binarised_topics_pr, 
         with open(dar_outfile, 'rb') as f: dar_results = dill.load(f)
 
     from pycistarget.motif_enrichment_cistarget import cisTargetDatabase, cisTarget
-    log.log(f'Creating cisTarget database for {dataset}/{prefix}', calling_file = 'run_cistopic')
-    ctx_db = cisTargetDatabase(
-        fname = ctx_db_path,
-        region_sets = binarised_topics_pr | dar_pr, # merge two dicts when creating the database, but run and save results separately   
-    )
+    log.log(f'Reading cisTarget database for {dataset}/{prefix}', calling_file = 'run_cistopic')
+    all_regions = pr.concat(list(binarised_topics_pr.values()) + list(dar_pr.values()))
+    ctx_db = cisTargetDatabase(fname = ctx_db_path,region_sets = all_regions)
 
     log.log(f'Running pycisTarget for {dataset}/{prefix} using {len(binarised_topics_pr)} topics', calling_file = 'run_cistopic')
     
@@ -465,7 +463,6 @@ def _run_cistarget_dem(dataset, prefix, outdir, cell_type, binarised_topics_pr, 
         with open(dar_outfile, 'rb') as f: dar_results = dill.load(f)
 
     from pycistarget.motif_enrichment_dem import DEMDatabase, DEM, get_foreground_and_background_regions
-    import pyranges as pr
     log.log(f'Reading DEM database from {dem_db_path}', calling_file = 'run_cistopic')
     dem_db = DEMDatabase(dem_db_path)
     _, dem_scores = dem_db.get_scores( # merge all regions to read scores from memory
@@ -540,7 +537,6 @@ def run_cistopic(dataset, prefix, outdir, n_components = range(25, 501, 25),
     log.log(f'Binarised topics using top {top} peaks are saved to {outdir}/{prefix}.cistopic.k_{k_optim}.binarised_topics.top{top}.pkl', calling_file = 'run_cistopic')
 
     # convert the binarized topics to a dict of pyRanges objects
-    import pyranges as pr
     binarised_topics_pr = {topic: pr.PyRanges(
         chromosomes = peaks.index.str.split(':|-').str[0],
         starts = peaks.index.str.split(':|-').str[1].astype(int),
@@ -678,7 +674,6 @@ def run_scopen(dataset, prefix, outdir, n_components = range(25, 501, 25), n_pea
     log.log(f'Automatically selecting {kl.knee} components for {dataset}/{prefix} based on knee point of reconstruction error', calling_file = 'run_scopen')
 
     # extract top 3000 peaks per factor and run greatpy
-    import pyranges as pr
     if top > 0 and (not os.path.isfile(f'{outdir}/{prefix}.scopen.k_{kl.knee}.top{top}.greatpy.txt') or force):
         W = pd.read_table(f'{outdir}/{prefix}.scopen.k_{kl.knee}.weights.txt', index_col = 0)
         top_peaks = {f'F{i}': W[f'F{i}'].sort_values(ascending = False).head(top) for i in range(1, kl.knee + 1)}
