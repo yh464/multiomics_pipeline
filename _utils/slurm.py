@@ -49,8 +49,8 @@ class array_submitter():
                  n_task = 1,
                  n_cpu = 1,
                  n_gpu = 0,
-                 log = '/home/yh464/rds/rds-rb643-ukbiobank2/Data_Users/yh464/logs',
-                 tmpdir = '/home/yh464/rds/rds-rb643-ukbiobank2/Data_Users/yh464/temp',
+                 log = f'/home/{os.getlogin()}/rds/hpc-work/logs',
+                 tmpdir = f'/home/{os.getlogin()}/rds/hpc-work/temp',
                  parallel = 1, # number of parallel processes, useful for small jobs that need <1 CPU
                  arraysize = 500, # array size limit, default 2000 for CSD3 cluster, QOS max jobs 500
                  email = True,
