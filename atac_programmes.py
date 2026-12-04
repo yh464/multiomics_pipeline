@@ -403,7 +403,6 @@ def _run_cistarget_ctx(dataset, prefix, outdir, cell_type, binarised_topics_pr, 
     if os.path.isfile(topics_outfile) and os.path.isfile(dar_outfile) and not force:
         with open(topics_outfile, 'rb') as f: topics_results = dill.load(f)
         with open(dar_outfile, 'rb') as f: dar_results = dill.load(f)
-        return topics_results, dar_results
 
     from pycistarget.motif_enrichment_cistarget import cisTargetDatabase, cisTarget
     log.log(f'Creating cisTarget database for {dataset}/{prefix}', calling_file = 'run_cistopic')
@@ -464,13 +463,13 @@ def _run_cistarget_dem(dataset, prefix, outdir, cell_type, binarised_topics_pr, 
     if os.path.isfile(topics_outfile) and os.path.isfile(dar_outfile) and not force:
         with open(topics_outfile, 'rb') as f: topics_results = dill.load(f)
         with open(dar_outfile, 'rb') as f: dar_results = dill.load(f)
-        return topics_results, dar_results
 
     from pycistarget.motif_enrichment_dem import DEMDatabase, DEM, get_foreground_and_background_regions
-    log.log(f'Creating DEM database from {dem_db_path}')
+    import pyranges as pr
+    log.log(f'Reading DEM database from {dem_db_path}', calling_file = 'run_cistopic')
     dem_db = DEMDatabase(dem_db_path)
-    # _, dem_scores = dem_db.get_scores( # merge all regions to read scores from memory
-    #     pr.concat(list(binarised_topics_pr.values()) + list(dar_pr.values()) + [background_pr]))
+    _, dem_scores = dem_db.get_scores( # merge all regions to read scores from memory
+        pr.concat(list(binarised_topics_pr.values()) + list(dar_pr.values()) + [background_pr]))
     
     log.log(f'Running pycisTarget DEM for {dataset}/{prefix} using {len(binarised_topics_pr)} topics', calling_file = 'run_cistopic')
     if not os.path.isfile(topics_outfile) or force:
@@ -481,20 +480,20 @@ def _run_cistarget_dem(dataset, prefix, outdir, cell_type, binarised_topics_pr, 
         if topic in topics_results and topics_results[topic] is not None and not force: continue
         try:
             # remove foreground from background
-            fg, bg = get_foreground_and_background_regions(peaks, background_pr, 
-                # default pycistarget DEM parameters, see https://github.com/aertslab/pycistarget/blob/main/src/pycistarget/cli/commands.py
-                balance_number_of_promoters = False, seed = seed) # automatically removes foreground from background
+            # fg, bg = get_foreground_and_background_regions(peaks, background_pr, 
+            #     # default pycistarget DEM parameters, see https://github.com/aertslab/pycistarget/blob/main/src/pycistarget/cli/commands.py
+            #     balance_number_of_promoters = False, seed = seed) # automatically removes foreground from background
+            fg = peaks; bg = background_pr.subtract(peaks) # remove foreground from background
             topics_results[topic] = DEM(
                 foreground_regions = fg, background_regions = bg, name = topic, 
                 species = species, adjpval_thr = adjpval_thr, log2fc_thr = log2fc_thr, mean_fg_thr = mean_fg_thr, motif_hit_thr = motif_hit_thr,
                 path_to_motif_annotations = motif_annot_path, annotation_version = annot_version, annotation_to_use = annotation_to_use,
                 motif_similarity_fdr = motif_similarity_fdr, orthologous_identity_threshold = orthologous_identity_threshold, motifs_to_use = motifs_to_use
-            ).run(dem_db) # run(dem_db, dem_scores) for pycistarget 1.2.0, current version 1.1.0
+            ).run(dem_db, dem_scores) # run(dem_db) for pycistarget 1.1.0, current version manually edited for 1.2.0
         except:
             log.warn(f'Topic {topic} only has {len(peaks)} peaks, pycistarget DEM failed')
             topics_results[topic] = None
     with open(topics_outfile, 'wb') as f: dill.dump(topics_results, f)
-
 
     log.log(f'Running pycisTarget DEM for {dataset}/{prefix} using {len(dar_pr)} DARs across {cell_type}', calling_file = 'run_cistopic')
     if not os.path.isfile(dar_outfile) or force:
@@ -505,14 +504,14 @@ def _run_cistarget_dem(dataset, prefix, outdir, cell_type, binarised_topics_pr, 
         if ct in dar_results and dar_results[ct] is not None and not force: continue
         try:
             # remove foreground from background
-            fg, bg = get_foreground_and_background_regions(peaks, background_pr,
-                balance_number_of_promoters = False, seed = seed) # automatically removes foreground from background
+            fg = peaks
+            bg = background_pr.subtract(peaks) # automatically removes foreground from background
             dar_results[ct] = DEM(
                 foreground_regions = fg, background_regions = bg, name = ct, 
                 species = species, adjpval_thr = adjpval_thr, log2fc_thr = log2fc_thr, mean_fg_thr = mean_fg_thr, motif_hit_thr = motif_hit_thr,
                 path_to_motif_annotations = motif_annot_path, annotation_version = annot_version, annotation_to_use = annotation_to_use,
                 motif_similarity_fdr = motif_similarity_fdr, orthologous_identity_threshold = orthologous_identity_threshold, motifs_to_use = motifs_to_use
-            ).run(dem_db)
+            ).run(dem_db, dem_scores)
         except:
             log.warn(f'DAR {ct} only has {len(peaks)} peaks, pycistarget DEM failed')
             dar_results[ct] = None
