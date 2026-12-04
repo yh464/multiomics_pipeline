@@ -564,10 +564,12 @@ def run_cistopic(dataset, prefix, outdir, n_components = range(25, 501, 25),
     # topics_pygreat_df.to_csv(f'{outdir}/{prefix}.cistopic.k_{k_optim}.pyGREAT.txt', sep = '\t', index = False)
 
     # alternative pipeline: greatpy (using locally built databases)
-    topics_greatpy = greatpy_enrichment_batch(binarised_topics_pr, species = 'hg38')
-    topics_greatpy.to_csv(f'{outdir}/{prefix}.cistopic.k_{k_optim}.greatpy.txt', sep = '\t', index = False)
-    dar_greatpy = greatpy_enrichment_batch(dar_pr, species = 'hg38')
-    dar_greatpy.to_csv(f'{outdir}/{prefix}.cistopic.dar.{cell_type[0]}.greatpy.txt', sep = '\t', index = False)
+    if not os.path.isfile(f'{outdir}/{prefix}.cistopic.k_{k_optim}.greatpy.txt') or force:
+        topics_greatpy = greatpy_enrichment_batch(binarised_topics_pr, species = 'hg38')
+        topics_greatpy.to_csv(f'{outdir}/{prefix}.cistopic.k_{k_optim}.greatpy.txt', sep = '\t', index = False)
+    if not os.path.isfile(f'{outdir}/{prefix}.cistopic.dar.{cell_type[0]}.greatpy.txt') or force:
+        dar_greatpy = greatpy_enrichment_batch(dar_pr, species = 'hg38')
+        dar_greatpy.to_csv(f'{outdir}/{prefix}.cistopic.dar.{cell_type[0]}.greatpy.txt', sep = '\t', index = False)
 
     # pycisTarget pipeline
     topics_ctx, dar_ctx = _run_cistarget_ctx(dataset, prefix, outdir, cell_type[0], binarised_topics_pr, dar_pr,
