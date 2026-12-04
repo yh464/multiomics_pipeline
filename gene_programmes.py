@@ -31,7 +31,7 @@ sns.set_theme(style = 'ticks', font_scale = 1.2, palette = 'colorblind')
 mpl.rcParams['font.family'] = 'Arial'
 
 # region: factor downstream analyses
-def factor_enrichr(scores, top_negative = True, top = [100, 200, 500, 1000, 2000]):
+def factor_enrichr(scores, top_negative = True, top = [50, 100, 200, 500, 1000]):
     from _utils.enrichr import enrichr_continuous
     ref = tool['genes_ref']
     # out = []
@@ -232,7 +232,7 @@ def factor_time_reg(scores, adata, out_fig, cell_type_key, time_keys = ['pseudot
 # endregion
 
 # region: cnmf pipeline
-def cnmf_downstream(usages, loadings, adata, cell_type, outdir, prefix, k_optim, embedding, time_key, force):
+def cnmf_downstream(usages, loadings, spectra_score, adata, cell_type, outdir, prefix, k_optim, embedding, time_key, force):
     # transpose moved to end of run_cnmf function
     cell_type = [x.lower() for x in cell_type if x in adata.obs.columns]
     adata.obs.columns = adata.obs.columns.str.lower()
@@ -273,9 +273,9 @@ def cnmf_downstream(usages, loadings, adata, cell_type, outdir, prefix, k_optim,
     if loadings is not None:
         factor_correlation(loadings, out_corr, out_corr_fig)
         log.log(f'cNMF factor correlation plot saved to {out_corr_fig}', calling_file = 'run_cnmf')
-        if not os.path.isfile(out_enrichr) or force:
-            enrichr_res = factor_enrichr(loadings, top_negative = False)
-            enrichr_res.to_csv(out_enrichr, sep = '\t', index = False, header = True)
+    if spectra_score is not None:
+        enrichr_res = factor_enrichr(spectra_score, top_negative = False)
+        enrichr_res.to_csv(out_enrichr, sep = '\t', index = False, header = True)
         log.log(f'cNMF factor enrichment analysis saved to {out_enrichr}', calling_file = 'run_cnmf')
 
 def cnmf_project(dataset, prefix, cnmf_obj, h5ad_raw, 
@@ -319,7 +319,7 @@ def cnmf_project(dataset, prefix, cnmf_obj, h5ad_raw,
     #     projection_loadings = pd.read_table(projection_loadings, index_col = 0)
     #     projection_loadings = projection_loadings.loc[:, projection_loadings.columns.intersection(adata.var_names)]
     # with open(f'{outdir}/{projected_prefix}/{projected_prefix}_cnmf_k{projection_loadings.shape[0]}_enrichr.txt', 'w') as f: print('', file = f)
-    cnmf_downstream(projected_usages, None, adata, cell_type, outdir, projected_prefix, projection_loadings.shape[0], 
+    cnmf_downstream(projected_usages, None, None, adata, cell_type, outdir, projected_prefix, projection_loadings.shape[0], 
         embedding, time_key, force)
 
 def run_cnmf(dataset, prefix, outdir, n_components = range(5, 41, 1), density_threshold = 0.1, n_genes = 2000,
@@ -518,7 +518,7 @@ def run_cnmf(dataset, prefix, outdir, n_components = range(5, 41, 1), density_th
     # spectra_tpm = pd.read_table(cnmf_obj.paths['gene_spectra_tpm__txt'].replace(r'%d', str(k_optim)).replace(r'%s', density_threshold_str), index_col = 0).T
     spectra_score = pd.read_table(cnmf_obj.paths['gene_spectra_score__txt'].replace(r'%d', str(k_optim)).replace(r'%s', density_threshold_str), index_col = 0).T
     adata = sc.read_h5ad(h5ad_raw, 'r')
-    cnmf_downstream(usages, spectra_score, adata, cell_type, outdir, prefix, k_optim, embedding, time_key, force)
+    cnmf_downstream(usages, loadings, spectra_score, adata, cell_type, outdir, prefix, k_optim, embedding, time_key, force)
 
     # export cNMF results in MAGMA format
     if savedir is not None:
