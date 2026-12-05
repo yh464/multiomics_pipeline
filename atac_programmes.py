@@ -14,8 +14,6 @@ import numpy as np
 import pandas as pd
 from tqdm import tqdm
 import matplotlib.pyplot as plt
-try: import pyranges as pr
-except: import pyranges1 as pr
 # import matplotlib as mpl
 # import seaborn as sns
 # from _plots.corr_heatmap import corr_heatmap, corr_heatmap_wide_format
@@ -61,6 +59,8 @@ def _load_go_df():
 
 def _greatpy_enrichment_single_set(args):
     from scipy.stats import binom, hypergeom
+    try: import pyranges as pr
+    except: import pyranges1 as pr
 
     name, peak_df, regdom_df, size_df, go_df = args
     go_df = go_df.drop_duplicates().dropna()
@@ -399,6 +399,8 @@ def _run_cistarget_ctx(dataset, prefix, outdir, cell_type, binarised_topics_pr, 
     # default arguments are copied from pycistarget package default
 
     import dill
+    try: import pyranges as pr
+    except: import pyranges1 as pr
     topics_outfile = f'{outdir}/{prefix}.cistopic.k_{len(binarised_topics_pr)}.cistarget_ctx.pkl'
     dar_outfile = f'{outdir}/{prefix}.cistopic.dar.{cell_type}.cistarget_ctx.pkl'
     if os.path.isfile(topics_outfile) and os.path.isfile(dar_outfile) and not force:
@@ -463,6 +465,8 @@ def _run_cistarget_dem(dataset, prefix, outdir, cell_type, binarised_topics_pr, 
     # default arguments are copied from pycistarget package default
 
     import dill
+    try: import pyranges as pr
+    except: import pyranges1 as pr
     topics_outfile = f'{outdir}/{prefix}.cistopic.k_{len(binarised_topics_pr)}.cistarget_dem.pkl'
     dar_outfile = f'{outdir}/{prefix}.cistopic.dar.{cell_type}.cistarget_dem.pkl'
     if os.path.isfile(topics_outfile) and os.path.isfile(dar_outfile) and not force:
@@ -537,6 +541,8 @@ def run_cistopic(dataset, prefix, outdir, n_components = range(25, 501, 25),
     cell_type = ['cell_type'], embedding = ['X_umap', 'X_tsne'], time_key = ['pseudotime', 'age', 'time'],
     seed = 19260817, force = False, savedir = None):
 
+    try: import pyranges as pr
+    except: import pyranges1 as pr
     binarised_topics, dar, k_optim = _generate_cistopic_bin_topics(dataset, prefix, outdir, n_components = n_components, worker = worker, niter = niter,
         alpha = alpha, eta = eta, mallet = mallet, downsample = downsample, cell_type = cell_type, embedding = embedding, time_key = time_key, 
         seed = seed, force = force, savedir = savedir)
@@ -626,6 +632,8 @@ def run_scopen(dataset, prefix, outdir, n_components = range(25, 501, 25), n_pea
     from kneed import KneeLocator
     from scopen.Main import tf_idf_transform, run_nmf
     from _utils.gadgets import mv_symlink
+    try: import pyranges as pr
+    except: import pyranges1 as pr
 
     os.makedirs(f'{outdir}/temp', exist_ok = True)
 
