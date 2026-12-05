@@ -14,7 +14,8 @@ import numpy as np
 import pandas as pd
 from tqdm import tqdm
 import matplotlib.pyplot as plt
-import pyranges as pr
+try: import pyranges as pr
+except: import pyranges1 as pr
 # import matplotlib as mpl
 # import seaborn as sns
 # from _plots.corr_heatmap import corr_heatmap, corr_heatmap_wide_format
