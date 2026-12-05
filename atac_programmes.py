@@ -420,12 +420,14 @@ def _run_cistarget_ctx(dataset, prefix, outdir, cell_type, binarised_topics_pr, 
     for topic, peaks in tqdm(binarised_topics_pr.items(), desc = f'Running pycisTarget for {dataset}/{prefix} topics', total = len(binarised_topics_pr)):
         if topic in topics_results and topics_results[topic] is not None and not force: continue
         try:
-            topics_results[topic] = cisTarget(
+            ctx_obj = cisTarget(
                 region_set = peaks, name = topic, species = species,
                 auc_threshold = auc_threshold, nes_threshold = nes_threshold, rank_threshold = rank_threshold, path_to_motif_annotations = motif_annot_path,
                 annotation_version = annot_version, annotation_to_use = annotation_to_use, motif_similarity_fdr = motif_similarity_fdr,
                 orthologous_identity_threshold = orthologous_identity_threshold, motifs_to_use = motifs_to_use
-            ).run_ctx(ctx_db)
+            )
+            ctx_obj.run_ctx(ctx_db)
+            topics_results[topic] = ctx_obj
         except:
             log.warn(f'Topic {topic} only has {len(peaks)} peaks, pycistarget failed')
             topics_results[topic] = None
@@ -438,12 +440,14 @@ def _run_cistarget_ctx(dataset, prefix, outdir, cell_type, binarised_topics_pr, 
     for ct, peaks in tqdm(dar_pr.items(), desc = f'Running pycisTarget for {dataset}/{prefix} DARs', total = len(dar_pr)):
         if ct in dar_results and dar_results[ct] is not None and not force: continue
         try:
-            dar_results[ct] = cisTarget(
+            ctx_obj = cisTarget(
                 region_set = peaks, name = ct, species = species,
                 auc_threshold = auc_threshold, nes_threshold = nes_threshold, rank_threshold = rank_threshold, path_to_motif_annotations = motif_annot_path,
                 annotation_version = annot_version, annotation_to_use = annotation_to_use, motif_similarity_fdr = motif_similarity_fdr,
                 orthologous_identity_threshold = orthologous_identity_threshold, motifs_to_use = motifs_to_use
-            ).run_ctx(ctx_db)
+            )
+            ctx_obj.run_ctx(ctx_db)
+            dar_results[ct] = ctx_obj
         except Exception as e:
             log.warn(f'Error running pycisTarget for {ct} in {dataset}/{prefix}: {e}', calling_file = 'run_cistopic')
             dar_results[ct] = None
@@ -486,12 +490,14 @@ def _run_cistarget_dem(dataset, prefix, outdir, cell_type, binarised_topics_pr, 
             #     # default pycistarget DEM parameters, see https://github.com/aertslab/pycistarget/blob/main/src/pycistarget/cli/commands.py
             #     balance_number_of_promoters = False, seed = seed) # automatically removes foreground from background
             fg = peaks; bg = background_pr.subtract(peaks) # remove foreground from background
-            topics_results[topic] = DEM(
+            dem_obj = DEM(
                 foreground_regions = fg, background_regions = bg, name = topic, 
                 species = species, adjpval_thr = adjpval_thr, log2fc_thr = log2fc_thr, mean_fg_thr = mean_fg_thr, motif_hit_thr = motif_hit_thr,
                 path_to_motif_annotations = motif_annot_path, annotation_version = annot_version, annotation_to_use = annotation_to_use,
                 motif_similarity_fdr = motif_similarity_fdr, orthologous_identity_threshold = orthologous_identity_threshold, motifs_to_use = motifs_to_use
-            ).run(dem_db, dem_scores) # run(dem_db) for pycistarget 1.1.0, current version manually edited for 1.2.0
+            )
+            dem_obj.run(dem_db, dem_scores) # run(dem_db) for pycistarget 1.1.0, current version manually edited for 1.2.0
+            topics_results[topic] = dem_obj
         except:
             log.warn(f'Topic {topic} only has {len(peaks)} peaks, pycistarget DEM failed')
             topics_results[topic] = None
@@ -508,12 +514,14 @@ def _run_cistarget_dem(dataset, prefix, outdir, cell_type, binarised_topics_pr, 
             # remove foreground from background
             fg = peaks
             bg = background_pr.subtract(peaks) # automatically removes foreground from background
-            dar_results[ct] = DEM(
+            dem_obj = DEM(
                 foreground_regions = fg, background_regions = bg, name = ct, 
                 species = species, adjpval_thr = adjpval_thr, log2fc_thr = log2fc_thr, mean_fg_thr = mean_fg_thr, motif_hit_thr = motif_hit_thr,
                 path_to_motif_annotations = motif_annot_path, annotation_version = annot_version, annotation_to_use = annotation_to_use,
                 motif_similarity_fdr = motif_similarity_fdr, orthologous_identity_threshold = orthologous_identity_threshold, motifs_to_use = motifs_to_use
-            ).run(dem_db, dem_scores)
+            )
+            dem_obj.run(dem_db, dem_scores)
+            dar_results[ct] = dem_obj
         except:
             log.warn(f'DAR {ct} only has {len(peaks)} peaks, pycistarget DEM failed')
             dar_results[ct] = None
