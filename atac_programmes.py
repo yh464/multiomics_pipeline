@@ -403,6 +403,9 @@ def _run_cistarget_ctx(dataset, prefix, outdir, cell_type, binarised_topics_pr, 
     if os.path.isfile(topics_outfile) and os.path.isfile(dar_outfile) and not force:
         with open(topics_outfile, 'rb') as f: topics_results = dill.load(f)
         with open(dar_outfile, 'rb') as f: dar_results = dill.load(f)
+        if all([topics_results[topic] is not None for topic in topics_results]) and all([dar_results[ct] is not None for ct in dar_results]):
+            log.log(f'pycisTarget results for {dataset}/{prefix} already exist, skipping pycisTarget', calling_file = 'run_cistopic')
+            return topics_results, dar_results
 
     from pycistarget.motif_enrichment_cistarget import cisTargetDatabase, cisTarget
     log.log(f'Reading cisTarget database for {dataset}/{prefix}', calling_file = 'run_cistopic')
@@ -411,7 +414,7 @@ def _run_cistarget_ctx(dataset, prefix, outdir, cell_type, binarised_topics_pr, 
 
     log.log(f'Running pycisTarget for {dataset}/{prefix} using {len(binarised_topics_pr)} topics', calling_file = 'run_cistopic')
     
-    if not os.path.isfile(topics_outfile) or force: topics_results = {}
+    if not os.path.isfile(topics_outfile) or force: topics_results = dict()
     else: 
         with open(topics_outfile, 'rb') as f: topics_results = dill.load(f)
     for topic, peaks in tqdm(binarised_topics_pr.items(), desc = f'Running pycisTarget for {dataset}/{prefix} topics', total = len(binarised_topics_pr)):
@@ -429,8 +432,7 @@ def _run_cistarget_ctx(dataset, prefix, outdir, cell_type, binarised_topics_pr, 
     with open(topics_outfile, 'wb') as f: dill.dump(topics_results, f)
 
     log.log(f'Running pycisTarget for {dataset}/{prefix} using {len(dar_pr)} DARs across {cell_type}', calling_file = 'run_cistopic')
-    if not os.path.isfile(dar_outfile) or force:
-        dar_results = {}
+    if not os.path.isfile(dar_outfile) or force: dar_results = dict()
     else:
         with open(dar_outfile, 'rb') as f: dar_results = dill.load(f)
     for ct, peaks in tqdm(dar_pr.items(), desc = f'Running pycisTarget for {dataset}/{prefix} DARs', total = len(dar_pr)):
@@ -461,6 +463,9 @@ def _run_cistarget_dem(dataset, prefix, outdir, cell_type, binarised_topics_pr, 
     if os.path.isfile(topics_outfile) and os.path.isfile(dar_outfile) and not force:
         with open(topics_outfile, 'rb') as f: topics_results = dill.load(f)
         with open(dar_outfile, 'rb') as f: dar_results = dill.load(f)
+        if all([topics_results[topic] is not None for topic in topics_results]) and all([dar_results[ct] is not None for ct in dar_results]):
+            log.log(f'pycisTarget DEM results for {dataset}/{prefix} already exist, skipping pycisTarget DEM', calling_file = 'run_cistopic')
+            return topics_results, dar_results
 
     from pycistarget.motif_enrichment_dem import DEMDatabase, DEM, get_foreground_and_background_regions
     log.log(f'Reading DEM database from {dem_db_path}', calling_file = 'run_cistopic')
@@ -470,7 +475,7 @@ def _run_cistarget_dem(dataset, prefix, outdir, cell_type, binarised_topics_pr, 
     
     log.log(f'Running pycisTarget DEM for {dataset}/{prefix} using {len(binarised_topics_pr)} topics', calling_file = 'run_cistopic')
     if not os.path.isfile(topics_outfile) or force:
-        topics_results = {}
+        topics_results = dict()
     else:
         with open(topics_outfile, 'rb') as f: topics_results = dill.load(f)
     for topic, peaks in tqdm(binarised_topics_pr.items(), desc = f'Running pycisTarget DEM for {dataset}/{prefix} topics', total = len(binarised_topics_pr)):
@@ -494,7 +499,7 @@ def _run_cistarget_dem(dataset, prefix, outdir, cell_type, binarised_topics_pr, 
 
     log.log(f'Running pycisTarget DEM for {dataset}/{prefix} using {len(dar_pr)} DARs across {cell_type}', calling_file = 'run_cistopic')
     if not os.path.isfile(dar_outfile) or force:
-        dar_results = {}
+        dar_results = dict()
     else:
         with open(dar_outfile, 'rb') as f: dar_results = dill.load(f)
     for ct, peaks in tqdm(dar_pr.items(), desc = f'Running pycisTarget DEM for {dataset}/{prefix} DARs', total = len(dar_pr)):
