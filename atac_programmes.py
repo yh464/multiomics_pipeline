@@ -411,7 +411,8 @@ def _run_cistarget_ctx(dataset, prefix, outdir, cell_type, binarised_topics_pr, 
         dar_results = dict()
     else:
         with open(dar_outfile, 'rb') as f: dar_results = dill.load(f)
-    if all([topics_results[topic] is not None for topic in topics_results]) and all([dar_results[ct] is not None for ct in dar_results]):
+    if all([topics_results[topic] is not None for topic in topics_results]) and all([dar_results[ct] is not None for ct in dar_results]) and \
+        all([topic in topics_results for topic in binarised_topics_pr.keys()]) and all([ct in dar_results for ct in dar_pr.keys()]):
         log.log(f'pycisTarget results for {dataset}/{prefix} already exist, skipping pycisTarget', calling_file = 'run_cistopic')
         return topics_results, dar_results
 
@@ -479,7 +480,8 @@ def _run_cistarget_dem(dataset, prefix, outdir, cell_type, binarised_topics_pr, 
         dar_results = dict()
     else:
         with open(dar_outfile, 'rb') as f: dar_results = dill.load(f)
-    if all([topics_results[topic] is not None for topic in topics_results]) and all([dar_results[ct] is not None for ct in dar_results]):
+    if all([topics_results[topic] is not None for topic in topics_results]) and all([dar_results[ct] is not None for ct in dar_results]) and \
+        all([topic in topics_results for topic in binarised_topics_pr.keys()]) and all([ct in dar_results for ct in dar_pr.keys()]):
         log.log(f'pycisTarget DEM results for {dataset}/{prefix} already exist, skipping pycisTarget DEM', calling_file = 'run_cistopic')
         return topics_results, dar_results
 
