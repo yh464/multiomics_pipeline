@@ -62,6 +62,13 @@ def _greatpy_enrichment_single_set(args):
     try: import pyranges as pr
     except: import pyranges1 as pr
 
+    blank = pd.DataFrame(
+            index = [],
+            columns = ['database', 'set_name', 'n_peaks', 'id', 'go_term', 'binom_p_value', 'binom_fold_enrichment',
+                'hypergeom_p_value', 'hypergeom_fold_enrichment', 'intersection_size', 'recall'],
+            dtype = object
+        )
+
     name, peak_df, regdom_df, size_df, go_df = args
     go_df = go_df.drop_duplicates().dropna()
     go_df = go_df.loc[go_df.symbol.str.strip() != '', :].copy() # drop rows with empty gene symbols
@@ -73,6 +80,7 @@ def _greatpy_enrichment_single_set(args):
     # peak_df must either be a pandas DataFrame or PyRanges object, with chromosome, start and end columns
     if isinstance(peak_df, pr.PyRanges): peak_df = peak_df.as_df().copy()
     else: peak_df = peak_df.copy()
+    if peak_df.shape[0] == 0: return blank
     peak_df.columns = ['Chromosome', 'Start', 'End']
     peak_df['peak_id'] = peak_df['Chromosome'].astype(str) + ':' + peak_df['Start'].astype(str) + '-' + peak_df['End'].astype(str)
     peak_pr = pr.PyRanges(peak_df)
@@ -86,12 +94,7 @@ def _greatpy_enrichment_single_set(args):
     overlap = peak_pr.join(regdom_pr); overlap_df = overlap.as_df()
     if len(overlap) == 0: 
         log.warn(f'Input test set {name} does not overlap with any regulatory domains of the genome')
-        return pd.DataFrame(
-            index = [],
-            columns = ['database', 'set_name', 'n_peaks', 'id', 'go_term', 'binom_p_value', 'binom_fold_enrichment',
-                'hypergeom_p_value', 'hypergeom_fold_enrichment', 'intersection_size', 'recall'],
-            dtype = object
-        )
+        return blank
     overlap_genes = overlap_df['gene'].drop_duplicates().dropna().tolist() # same as "asso" variable in greatpy
 
     # reduce the regulatory domain universe
