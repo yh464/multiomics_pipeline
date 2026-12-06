@@ -446,7 +446,7 @@ def _run_cistarget_ctx(dataset, prefix, outdir, cell_type, binarised_topics_pr, 
                 orthologous_identity_threshold = orthologous_identity_threshold, motifs_to_use = motifs_to_use
             )
             ctx_obj.run_ctx(ctx_db)
-            topics_results[topic] = ctx_obj
+            topics_results[topic] = {attr: getattr(ctx_obj, attr) for attr in ['cistromes', 'metadata', 'motif_enrichment', 'motif_hits', 'regions_to_db']}
         except:
             log.warn(f'Topic {topic} only has {len(peaks)} peaks, pycistarget failed')
             topics_results[topic] = None
@@ -464,7 +464,7 @@ def _run_cistarget_ctx(dataset, prefix, outdir, cell_type, binarised_topics_pr, 
                 orthologous_identity_threshold = orthologous_identity_threshold, motifs_to_use = motifs_to_use
             )
             ctx_obj.run_ctx(ctx_db)
-            dar_results[ct] = ctx_obj
+            dar_results[ct] = {attr: getattr(ctx_obj, attr) for attr in ['cistromes', 'metadata', 'motif_enrichment', 'motif_hits', 'regions_to_db']}
         except Exception as e:
             log.warn(f'Error running pycisTarget for {ct} in {dataset}/{prefix}: {e}', calling_file = 'run_cistopic')
             dar_results[ct] = None
@@ -526,7 +526,7 @@ def _run_cistarget_dem(dataset, prefix, outdir, cell_type, binarised_topics_pr, 
                 motif_similarity_fdr = motif_similarity_fdr, orthologous_identity_threshold = orthologous_identity_threshold, motifs_to_use = motifs_to_use
             )
             dem_obj.run(dem_db, dem_scores) # run(dem_db) for pycistarget 1.1.0, current version manually edited for 1.2.0
-            topics_results[topic] = dem_obj
+            topics_results[topic] = {attr: getattr(dem_obj, attr) for attr in ['cistromes', 'metadata', 'motif_enrichment', 'motif_hits', 'regions_to_db']}
         except:
             log.warn(f'Topic {topic} only has {len(peaks)} peaks, pycistarget DEM failed')
             topics_results[topic] = None
@@ -546,7 +546,7 @@ def _run_cistarget_dem(dataset, prefix, outdir, cell_type, binarised_topics_pr, 
                 motif_similarity_fdr = motif_similarity_fdr, orthologous_identity_threshold = orthologous_identity_threshold, motifs_to_use = motifs_to_use
             )
             dem_obj.run(dem_db, dem_scores)
-            dar_results[ct] = dem_obj
+            dar_results[ct] = {attr: getattr(dem_obj, attr) for attr in ['cistromes', 'metadata', 'motif_enrichment', 'motif_hits', 'regions_to_db']}
         except:
             log.warn(f'DAR {ct} only has {len(peaks)} peaks, pycistarget DEM failed')
             dar_results[ct] = None
