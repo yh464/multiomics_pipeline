@@ -410,7 +410,9 @@ def _run_cistarget_ctx(dataset, prefix, outdir, cell_type, binarised_topics_pr, 
     try: import pyranges as pr
     except: import pyranges1 as pr
     topics_outfile = f'{outdir}/{prefix}.cistopic.k_{len(binarised_topics_pr)}.cistarget_ctx.pkl'
+    topics_out_h5 = f'{outdir}/{prefix}.cistopic.k_{len(binarised_topics_pr)}.cistarget_ctx.h5'
     dar_outfile = f'{outdir}/{prefix}.cistopic.dar.{cell_type}.cistarget_ctx.pkl'
+    dar_out_h5 = f'{outdir}/{prefix}.cistopic.dar.{cell_type}.cistarget_ctx.h5'
     if not os.path.isfile(topics_outfile) or force: 
         topics_results = dict()
     else: 
@@ -434,19 +436,19 @@ def _run_cistarget_ctx(dataset, prefix, outdir, cell_type, binarised_topics_pr, 
     ctx_db = cisTargetDatabase(fname = ctx_db_path,region_sets = all_regions)
 
     log.log(f'Running pycisTarget for {dataset}/{prefix} using {len(binarised_topics_pr)} topics', calling_file = 'run_cistopic')
-    
+    metadata = dict(species = species,
+        auc_threshold = auc_threshold, nes_threshold = nes_threshold, rank_threshold = rank_threshold, path_to_motif_annotations = motif_annot_path,
+        annotation_version = annot_version, annotation_to_use = annotation_to_use, motif_similarity_fdr = motif_similarity_fdr,
+        orthologous_identity_threshold = orthologous_identity_threshold, motifs_to_use = motifs_to_use)
 
     for topic, peaks in tqdm(binarised_topics_pr.items(), desc = f'Running pycisTarget for {dataset}/{prefix} topics', total = len(binarised_topics_pr)):
         if topic in topics_results and topics_results[topic] is not None and not force: continue
         try:
-            ctx_obj = cisTarget(
-                region_set = peaks, name = topic, species = species,
-                auc_threshold = auc_threshold, nes_threshold = nes_threshold, rank_threshold = rank_threshold, path_to_motif_annotations = motif_annot_path,
-                annotation_version = annot_version, annotation_to_use = annotation_to_use, motif_similarity_fdr = motif_similarity_fdr,
-                orthologous_identity_threshold = orthologous_identity_threshold, motifs_to_use = motifs_to_use
-            )
+            ctx_obj = cisTarget(region_set = peaks, name = topic, **metadata)
             ctx_obj.run_ctx(ctx_db)
-            topics_results[topic] = {attr: getattr(ctx_obj, attr) for attr in ['cistromes', 'metadata', 'motif_enrichment', 'motif_hits', 'regions_to_db']}
+            topics_results[topic] = {attr: getattr(ctx_obj, attr) for attr in ['cistromes', 'motif_enrichment', 'motif_hits', 'regions_to_db']}
+            topics_results[topic]['metadata'] = metadata
+            ctx_obj.write_hdf5(topics_out_h5, mode = 'a')
         except:
             log.warn(f'Topic {topic} only has {len(peaks)} peaks, pycistarget failed')
             topics_results[topic] = None
@@ -457,14 +459,11 @@ def _run_cistarget_ctx(dataset, prefix, outdir, cell_type, binarised_topics_pr, 
     for ct, peaks in tqdm(dar_pr.items(), desc = f'Running pycisTarget for {dataset}/{prefix} DARs', total = len(dar_pr)):
         if ct in dar_results and dar_results[ct] is not None and not force: continue
         try:
-            ctx_obj = cisTarget(
-                region_set = peaks, name = ct, species = species,
-                auc_threshold = auc_threshold, nes_threshold = nes_threshold, rank_threshold = rank_threshold, path_to_motif_annotations = motif_annot_path,
-                annotation_version = annot_version, annotation_to_use = annotation_to_use, motif_similarity_fdr = motif_similarity_fdr,
-                orthologous_identity_threshold = orthologous_identity_threshold, motifs_to_use = motifs_to_use
-            )
+            ctx_obj = cisTarget(region_set = peaks, name = ct, **metadata)
             ctx_obj.run_ctx(ctx_db)
-            dar_results[ct] = {attr: getattr(ctx_obj, attr) for attr in ['cistromes', 'metadata', 'motif_enrichment', 'motif_hits', 'regions_to_db']}
+            dar_results[ct] = {attr: getattr(ctx_obj, attr) for attr in ['cistromes', 'motif_enrichment', 'motif_hits', 'regions_to_db']}
+            dar_results[ct]['metadata'] = metadata
+            ctx_obj.write_hdf5(dar_out_h5, mode = 'a')
         except Exception as e:
             log.warn(f'Error running pycisTarget for {ct} in {dataset}/{prefix}: {e}', calling_file = 'run_cistopic')
             dar_results[ct] = None
@@ -482,7 +481,9 @@ def _run_cistarget_dem(dataset, prefix, outdir, cell_type, binarised_topics_pr, 
     try: import pyranges as pr
     except: import pyranges1 as pr
     topics_outfile = f'{outdir}/{prefix}.cistopic.k_{len(binarised_topics_pr)}.cistarget_dem.pkl'
+    topics_out_h5 = f'{outdir}/{prefix}.cistopic.k_{len(binarised_topics_pr)}.cistarget_dem.h5'
     dar_outfile = f'{outdir}/{prefix}.cistopic.dar.{cell_type}.cistarget_dem.pkl'
+    dar_out_h5 = f'{outdir}/{prefix}.cistopic.dar.{cell_type}.cistarget_dem.h5'
 
     if not os.path.isfile(topics_outfile) or force:
         topics_results = dict()
@@ -510,6 +511,9 @@ def _run_cistarget_dem(dataset, prefix, outdir, cell_type, binarised_topics_pr, 
         pr.concat(list(binarised_topics_pr.values()) + list(dar_pr.values()) + [background_pr]))
     
     log.log(f'Running pycisTarget DEM for {dataset}/{prefix} using {len(binarised_topics_pr)} topics', calling_file = 'run_cistopic')
+    metadata = dict(species = species, adjpval_thr = adjpval_thr, log2fc_thr = log2fc_thr, mean_fg_thr = mean_fg_thr, motif_hit_thr = motif_hit_thr,
+        path_to_motif_annotations = motif_annot_path, annotation_version = annot_version, annotation_to_use = annotation_to_use,
+        motif_similarity_fdr = motif_similarity_fdr, orthologous_identity_threshold = orthologous_identity_threshold, motifs_to_use = motifs_to_use)
 
     for topic, peaks in tqdm(binarised_topics_pr.items(), desc = f'Running pycisTarget DEM for {dataset}/{prefix} topics', total = len(binarised_topics_pr)):
         if topic in topics_results and topics_results[topic] is not None and not force: continue
@@ -519,14 +523,11 @@ def _run_cistarget_dem(dataset, prefix, outdir, cell_type, binarised_topics_pr, 
             #     # default pycistarget DEM parameters, see https://github.com/aertslab/pycistarget/blob/main/src/pycistarget/cli/commands.py
             #     balance_number_of_promoters = False, seed = seed) # automatically removes foreground from background
             fg = peaks; bg = background_pr.subtract(peaks) # remove foreground from background
-            dem_obj = DEM(
-                foreground_regions = fg, background_regions = bg, name = topic, 
-                species = species, adjpval_thr = adjpval_thr, log2fc_thr = log2fc_thr, mean_fg_thr = mean_fg_thr, motif_hit_thr = motif_hit_thr,
-                path_to_motif_annotations = motif_annot_path, annotation_version = annot_version, annotation_to_use = annotation_to_use,
-                motif_similarity_fdr = motif_similarity_fdr, orthologous_identity_threshold = orthologous_identity_threshold, motifs_to_use = motifs_to_use
-            )
+            dem_obj = DEM(foreground_regions = fg, background_regions = bg, name = topic, **metadata)
             dem_obj.run(dem_db, dem_scores) # run(dem_db) for pycistarget 1.1.0, current version manually edited for 1.2.0
-            topics_results[topic] = {attr: getattr(dem_obj, attr) for attr in ['cistromes', 'metadata', 'motif_enrichment', 'motif_hits', 'regions_to_db']}
+            topics_results[topic] = {attr: getattr(dem_obj, attr) for attr in ['cistromes', 'motif_enrichment', 'motif_hits', 'regions_to_db']}
+            topics_results[topic]['metadata'] = metadata
+            dem_obj.write_hdf5(topics_out_h5, mode = 'a')
         except:
             log.warn(f'Topic {topic} only has {len(peaks)} peaks, pycistarget DEM failed')
             topics_results[topic] = None
@@ -539,14 +540,11 @@ def _run_cistarget_dem(dataset, prefix, outdir, cell_type, binarised_topics_pr, 
             # remove foreground from background
             fg = peaks
             bg = background_pr.subtract(peaks) # automatically removes foreground from background
-            dem_obj = DEM(
-                foreground_regions = fg, background_regions = bg, name = ct, 
-                species = species, adjpval_thr = adjpval_thr, log2fc_thr = log2fc_thr, mean_fg_thr = mean_fg_thr, motif_hit_thr = motif_hit_thr,
-                path_to_motif_annotations = motif_annot_path, annotation_version = annot_version, annotation_to_use = annotation_to_use,
-                motif_similarity_fdr = motif_similarity_fdr, orthologous_identity_threshold = orthologous_identity_threshold, motifs_to_use = motifs_to_use
-            )
+            dem_obj = DEM(foreground_regions = fg, background_regions = bg, name = ct, **metadata)
             dem_obj.run(dem_db, dem_scores)
-            dar_results[ct] = {attr: getattr(dem_obj, attr) for attr in ['cistromes', 'metadata', 'motif_enrichment', 'motif_hits', 'regions_to_db']}
+            dar_results[ct] = {attr: getattr(dem_obj, attr) for attr in ['cistromes', 'motif_enrichment', 'motif_hits', 'regions_to_db']}
+            dar_results[ct]['metadata'] = metadata
+            dem_obj.write_hdf5(dar_out_h5, mode = 'a')
         except:
             log.warn(f'DAR {ct} only has {len(peaks)} peaks, pycistarget DEM failed')
             dar_results[ct] = None
