@@ -565,7 +565,7 @@ def run_cistopic(dataset, prefix, outdir, n_components = range(25, 501, 25),
 
     # convert the binarized topics to a dict of pyRanges objects
     def ct_set_to_pr(peak_dict):
-        return {re.sub('[^A-Za-z0-9]+', '_', ct): pr.PyRanges(
+        return {re.sub('[^A-Za-z0-9]+', '_', str(ct)): pr.PyRanges(
             chromosomes = peaks.index.str.split(':|-').str[0],
             starts = peaks.index.str.split(':|-').str[1].astype(int),
             ends = peaks.index.str.split(':|-').str[2].astype(int)
