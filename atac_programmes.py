@@ -446,8 +446,7 @@ def _run_cistarget_ctx(dataset, prefix, outdir, cell_type, binarised_topics_pr, 
         try:
             ctx_obj = cisTarget(region_set = peaks, name = topic, **metadata)
             ctx_obj.run_ctx(ctx_db)
-            topics_results[topic] = {attr: getattr(ctx_obj, attr) for attr in ['cistromes', 'motif_enrichment', 'motif_hits', 'regions_to_db']}
-            topics_results[topic]['metadata'] = metadata
+            topics_results[topic] = ctx_obj
             ctx_obj.write_hdf5(topics_out_h5, mode = 'a')
         except:
             log.warn(f'Topic {topic} only has {len(peaks)} peaks, pycistarget failed')
@@ -461,8 +460,7 @@ def _run_cistarget_ctx(dataset, prefix, outdir, cell_type, binarised_topics_pr, 
         try:
             ctx_obj = cisTarget(region_set = peaks, name = ct, **metadata)
             ctx_obj.run_ctx(ctx_db)
-            dar_results[ct] = {attr: getattr(ctx_obj, attr) for attr in ['cistromes', 'motif_enrichment', 'motif_hits', 'regions_to_db']}
-            dar_results[ct]['metadata'] = metadata
+            dar_results[ct] = ctx_obj
             ctx_obj.write_hdf5(dar_out_h5, mode = 'a')
         except Exception as e:
             log.warn(f'Error running pycisTarget for {ct} in {dataset}/{prefix}: {e}', calling_file = 'run_cistopic')
@@ -525,8 +523,7 @@ def _run_cistarget_dem(dataset, prefix, outdir, cell_type, binarised_topics_pr, 
             fg = peaks; bg = background_pr.subtract(peaks) # remove foreground from background
             dem_obj = DEM(foreground_regions = fg, background_regions = bg, name = topic, **metadata)
             dem_obj.run(dem_db, dem_scores) # run(dem_db) for pycistarget 1.1.0, current version manually edited for 1.2.0
-            topics_results[topic] = {attr: getattr(dem_obj, attr) for attr in ['cistromes', 'motif_enrichment', 'motif_hits', 'regions_to_db']}
-            topics_results[topic]['metadata'] = metadata
+            topics_results[topic] = dem_obj
             dem_obj.write_hdf5(topics_out_h5, mode = 'a')
         except:
             log.warn(f'Topic {topic} only has {len(peaks)} peaks, pycistarget DEM failed')
@@ -542,8 +539,7 @@ def _run_cistarget_dem(dataset, prefix, outdir, cell_type, binarised_topics_pr, 
             bg = background_pr.subtract(peaks) # automatically removes foreground from background
             dem_obj = DEM(foreground_regions = fg, background_regions = bg, name = ct, **metadata)
             dem_obj.run(dem_db, dem_scores)
-            dar_results[ct] = {attr: getattr(dem_obj, attr) for attr in ['cistromes', 'motif_enrichment', 'motif_hits', 'regions_to_db']}
-            dar_results[ct]['metadata'] = metadata
+            dar_results[ct] = dem_obj
             dem_obj.write_hdf5(dar_out_h5, mode = 'a')
         except:
             log.warn(f'DAR {ct} only has {len(peaks)} peaks, pycistarget DEM failed')
