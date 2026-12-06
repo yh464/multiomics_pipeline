@@ -414,11 +414,15 @@ def _run_cistarget_ctx(dataset, prefix, outdir, cell_type, binarised_topics_pr, 
     if not os.path.isfile(topics_outfile) or force: 
         topics_results = dict()
     else: 
-        with open(topics_outfile, 'rb') as f: topics_results = dill.load(f)
+        try:
+            with open(topics_outfile, 'rb') as f: topics_results = dill.load(f)
+        except: topics_results = dict()
     if not os.path.isfile(dar_outfile) or force: 
         dar_results = dict()
     else:
-        with open(dar_outfile, 'rb') as f: dar_results = dill.load(f)
+        try:
+            with open(dar_outfile, 'rb') as f: dar_results = dill.load(f)
+        except: dar_results = dict()
     if all([topics_results[topic] is not None for topic in topics_results]) and all([dar_results[ct] is not None for ct in dar_results]) and \
         all([topic in topics_results for topic in binarised_topics_pr.keys()]) and all([ct in dar_results for ct in dar_pr.keys()]):
         log.log(f'pycisTarget results for {dataset}/{prefix} already exist, skipping pycisTarget', calling_file = 'run_cistopic')
@@ -483,11 +487,17 @@ def _run_cistarget_dem(dataset, prefix, outdir, cell_type, binarised_topics_pr, 
     if not os.path.isfile(topics_outfile) or force:
         topics_results = dict()
     else:
-        with open(topics_outfile, 'rb') as f: topics_results = dill.load(f)
+        try:
+            with open(topics_outfile, 'rb') as f: topics_results = dill.load(f)
+        except:
+            topics_results = dict()
     if not os.path.isfile(dar_outfile) or force:
         dar_results = dict()
     else:
-        with open(dar_outfile, 'rb') as f: dar_results = dill.load(f)
+        try:
+            with open(dar_outfile, 'rb') as f: dar_results = dill.load(f)
+        except:
+            dar_results = dict()
     if all([topics_results[topic] is not None for topic in topics_results]) and all([dar_results[ct] is not None for ct in dar_results]) and \
         all([topic in topics_results for topic in binarised_topics_pr.keys()]) and all([ct in dar_results for ct in dar_pr.keys()]):
         log.log(f'pycisTarget DEM results for {dataset}/{prefix} already exist, skipping pycisTarget DEM', calling_file = 'run_cistopic')
