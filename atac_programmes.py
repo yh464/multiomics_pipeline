@@ -363,11 +363,15 @@ def _generate_cistopic_bin_topics(dataset, prefix, outdir, n_components = range(
     from pycisTopic.topic_binarization import binarize_topics
     from pycisTopic.topic_qc import topic_annotation
     binarised_topics = binarize_topics(cistopic_obj, method = 'otsu') 
+    bin_topics_cells = binarize_topics(cistopic_obj, method = 'otsu', target = 'cell')
+
     # returns a dict of f'Topic {i}': pd.DataFrame(topic_score, index = region_names, columns = [f'Topic {i}'])
     # convert to MAGMA format: Topic_{i} region_1 region_2 ... region_n
     
     if not os.path.isfile(f'{outdir}/{prefix}.cistopic.k_{k_optim}.binarised_topics.pkl') or force:
         with open(f'{outdir}/{prefix}.cistopic.k_{k_optim}.binarised_topics.pkl', 'wb') as f: pickle.dump(binarised_topics, f)
+    if not os.path.isfile(f'{outdir}/{prefix}.cistopic.k_{k_optim}.binarised_topics_cells.pkl') or force:
+        with open(f'{outdir}/{prefix}.cistopic.k_{k_optim}.binarised_topics_cells.pkl', 'wb') as f: pickle.dump(bin_topics_cells, f)
     log.log(f'Binarised topics for {dataset}/{prefix} with {k_optim} topics are saved to {outdir}/{prefix}.cistopic.k_{k_optim}.binarised_topics.pkl', 
         calling_file = 'run_cistopic')
 
@@ -382,8 +386,9 @@ def _generate_cistopic_bin_topics(dataset, prefix, outdir, n_components = range(
 
     if not os.path.isfile(f'{outdir}/{prefix}.cistopic.k_{k_optim}.topic_annotation.txt') or force:
         log.log(f'Annotating topics for {dataset}/{prefix} with {k_optim} topics', calling_file = 'run_cistopic')
+        for ct in cell_type: cistopic_obj.cell_data[ct] = cistopic_obj.cell_data[ct].astype(str) # ensure cell type is string
         topic_annot = pd.concat([
-            topic_annotation(cistopic_obj, annot_var = ct, binarized_cell_topic = binarised_topics, general_topic_thr = 0.2
+            topic_annotation(cistopic_obj, annot_var = ct, binarized_cell_topic = bin_topics_cells, general_topic_thr = 0.2
                 ).reset_index(names = 'topic').rename(columns = {ct: 'cell_type'}).assign(annotation = ct).iloc[:, [0,5,1,2,3,4]]
             for ct in cell_type
         ])
@@ -538,8 +543,8 @@ def _run_cistarget_dem(dataset, prefix, outdir, cell_type, binarised_topics_pr, 
 
 def run_cistopic(dataset, prefix, outdir, n_components = range(25, 501, 25), 
     worker = 0, niter = 100, top = 3000, downsample = -1, alpha = 50, eta = 0.1, 
-    scenic_db = '/rds/project/rds-Nl99R8pHODQ/toolbox/scenicplus/databases', 
-    mallet = '/rds/project/rds-Nl99R8pHODQ/toolbox/mallet',
+    scenic_db = tool['scenic_db'], 
+    mallet = tool['mallet'],
     cell_type = ['cell_type'], embedding = ['X_umap', 'X_tsne'], time_key = ['pseudotime', 'age', 'time'],
     seed = 19260817, force = False, savedir = None):
 
@@ -559,16 +564,14 @@ def run_cistopic(dataset, prefix, outdir, n_components = range(25, 501, 25),
     log.log(f'Binarised topics using top {top} peaks are saved to {outdir}/{prefix}.cistopic.k_{k_optim}.binarised_topics.top{top}.pkl', calling_file = 'run_cistopic')
 
     # convert the binarized topics to a dict of pyRanges objects
-    binarised_topics_pr = {topic: pr.PyRanges(
-        chromosomes = peaks.index.str.split(':|-').str[0],
-        starts = peaks.index.str.split(':|-').str[1].astype(int),
-        ends = peaks.index.str.split(':|-').str[2].astype(int))
-        for topic, peaks in binarised_topics.items()}
-    dar_pr = {re.sub('[^A-Za-z0-9]+', '_', ct): pr.PyRanges(
-        chromosomes = peaks.index.str.split(':|-').str[0],
-        starts = peaks.index.str.split(':|-').str[1].astype(int),
-        ends = peaks.index.str.split(':|-').str[2].astype(int)
-    ) for ct, peaks in dar.items()}
+    def ct_set_to_pr(peak_dict):
+        return {re.sub('[^A-Za-z0-9]+', '_', ct): pr.PyRanges(
+            chromosomes = peaks.index.str.split(':|-').str[0],
+            starts = peaks.index.str.split(':|-').str[1].astype(int),
+            ends = peaks.index.str.split(':|-').str[2].astype(int)
+        ) for ct, peaks in peak_dict.items()}
+    binarised_topics_pr = ct_set_to_pr(binarised_topics)
+    dar_pr = ct_set_to_pr(dar)
 
     # pyGREAT pipeline
     # convert the binarized topics to a dict of pyRanges objects
@@ -588,6 +591,13 @@ def run_cistopic(dataset, prefix, outdir, n_components = range(25, 501, 25),
     if not os.path.isfile(f'{outdir}/{prefix}.cistopic.dar.{cell_type[0]}.greatpy.txt') or force:
         dar_greatpy = greatpy_enrichment_batch(dar_pr, species = 'hg38')
         dar_greatpy.to_csv(f'{outdir}/{prefix}.cistopic.dar.{cell_type[0]}.greatpy.txt', sep = '\t', index = False)
+    if len(cell_type) > 1:
+        for ct in cell_type[1:]:
+            if os.path.isfile(f'{outdir}/{prefix}.cistopic.dar.{ct}.greatpy.txt') and not force: continue
+            dar_ct = pickle.load(open(f'{outdir}/{prefix}.cistopic.dar.{ct}.pkl', 'rb'))
+            dar_ct_pr = ct_set_to_pr(dar_ct)
+            dar_greatpy = greatpy_enrichment_batch(dar_ct_pr, species = 'hg38')
+            dar_greatpy.to_csv(f'{outdir}/{prefix}.cistopic.dar.{ct}.greatpy.txt', sep = '\t', index = False)
 
     # pycisTarget pipeline
     topics_ctx, dar_ctx = _run_cistarget_ctx(dataset, prefix, outdir, cell_type[0], binarised_topics_pr, dar_pr,
