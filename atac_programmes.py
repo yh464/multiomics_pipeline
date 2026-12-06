@@ -441,7 +441,7 @@ def _run_cistarget_ctx(dataset, prefix, outdir, cell_type, binarised_topics_pr, 
         orthologous_identity_threshold = orthologous_identity_threshold, motifs_to_use = motifs_to_use)
 
     for topic, peaks in tqdm(binarised_topics_pr.items(), desc = f'Running pycisTarget for {dataset}/{prefix} topics', total = len(binarised_topics_pr)):
-        if topic in topics_results and topics_results[topic] is not None and not force: continue
+        if topic in topics_completed: continue
         try:
             ctx_obj = cisTarget(region_set = peaks, name = topic, **metadata)
             ctx_obj.run_ctx(ctx_db)
@@ -452,7 +452,7 @@ def _run_cistarget_ctx(dataset, prefix, outdir, cell_type, binarised_topics_pr, 
 
     log.log(f'Running pycisTarget for {dataset}/{prefix} using {len(dar_pr)} DARs across {cell_type}', calling_file = 'run_cistopic')
     for ct, peaks in tqdm(dar_pr.items(), desc = f'Running pycisTarget for {dataset}/{prefix} DARs', total = len(dar_pr)):
-        if ct in dar_results and dar_results[ct] is not None and not force: continue
+        if ct in dar_completed: continue
         try:
             ctx_obj = cisTarget(region_set = peaks, name = ct, **metadata)
             ctx_obj.run_ctx(ctx_db)
