@@ -403,33 +403,32 @@ def _generate_cistopic_bin_topics(dataset, prefix, outdir, n_components = range(
 def _run_cistarget_ctx(dataset, prefix, outdir, cell_type, binarised_topics_pr, dar_pr, ctx_db_path, motif_annot_path,
     species = 'homo_sapiens', auc_threshold = 0.005, nes_threshold = 3.0, rank_threshold = 0.05, annot_version = 'v10nr_clust', 
     annotation_to_use = ['Direct_annot','Motif_similarity_annot','Orthology_annot','Motif_similarity_and_Orthology_annot',], 
-    motif_similarity_fdr = 0.001, orthologous_identity_threshold = 0.0, motifs_to_use = None, force = False):
+    motif_similarity_fdr = 0.001, orthologous_identity_threshold = 0.0, motifs_to_use = None, force = False, no_return = True):
     # default arguments are copied from pycistarget package default
 
-    import dill
+    import h5py
     try: import pyranges as pr
     except: import pyranges1 as pr
-    topics_outfile = f'{outdir}/{prefix}.cistopic.k_{len(binarised_topics_pr)}.cistarget_ctx.pkl'
-    topics_out_h5 = f'{outdir}/{prefix}.cistopic.k_{len(binarised_topics_pr)}.cistarget_ctx.h5'
-    dar_outfile = f'{outdir}/{prefix}.cistopic.dar.{cell_type}.cistarget_ctx.pkl'
-    dar_out_h5 = f'{outdir}/{prefix}.cistopic.dar.{cell_type}.cistarget_ctx.h5'
-    if not os.path.isfile(topics_outfile) or force: 
-        topics_results = dict()
-    else: 
-        try:
-            with open(topics_outfile, 'rb') as f: topics_results = dill.load(f)
-        except: topics_results = dict()
-    if not os.path.isfile(dar_outfile) or force: 
-        dar_results = dict()
-    else:
-        try:
-            with open(dar_outfile, 'rb') as f: dar_results = dill.load(f)
-        except: dar_results = dict()
-    if all([topics_results[topic] is not None for topic in topics_results]) and all([dar_results[ct] is not None for ct in dar_results]) and \
-        all([topic in topics_results for topic in binarised_topics_pr.keys()]) and all([ct in dar_results for ct in dar_pr.keys()]):
-        log.log(f'pycisTarget results for {dataset}/{prefix} already exist, skipping pycisTarget', calling_file = 'run_cistopic')
-        return topics_results, dar_results
+    from pycistarget.input_output import read_hdf5
+    
+    topics_outfile = f'{outdir}/{prefix}.cistopic.k_{len(binarised_topics_pr)}.cistarget_ctx.h5'
+    dar_outfile = f'{outdir}/{prefix}.cistopic.dar.{cell_type}.cistarget_ctx.h5'
+    if os.path.isfile(topics_outfile) and force: os.remove(topics_outfile)
+    if os.path.isfile(dar_outfile) and force: os.remove(dar_outfile)
+    if os.path.isfile(topics_outfile):
+        with h5py.File(topics_outfile, 'r') as file: topics_completed = list(file.keys())
+    else: topics_completed = []
+    if os.path.isfile(dar_outfile):
+        with h5py.File(dar_outfile, 'r') as file: dar_completed = list(file.keys())
+    else: dar_completed = []
 
+    if all([topic in topics_completed for topic in binarised_topics_pr.keys()]) and all([ct in dar_completed for ct in dar_pr.keys()]):
+        log.log(f'pycisTarget DEM results for {dataset}/{prefix} already exist, skipping pycisTarget DEM', calling_file = 'run_cistopic')
+        if no_return: return None, None
+        topics_results = read_hdf5(topics_outfile)
+        dar_results = read_hdf5(dar_outfile)
+        return topics_results, dar_results
+    
     from pycistarget.motif_enrichment_cistarget import cisTargetDatabase, cisTarget
     log.log(f'Reading cisTarget database for {dataset}/{prefix}', calling_file = 'run_cistopic')
     all_regions = pr.concat(list(binarised_topics_pr.values()) + list(dar_pr.values()))
@@ -446,63 +445,57 @@ def _run_cistarget_ctx(dataset, prefix, outdir, cell_type, binarised_topics_pr, 
         try:
             ctx_obj = cisTarget(region_set = peaks, name = topic, **metadata)
             ctx_obj.run_ctx(ctx_db)
-            topics_results[topic] = ctx_obj
-            ctx_obj.write_hdf5(topics_out_h5, mode = 'a')
+            ctx_obj.write_hdf5(topics_outfile, mode = 'a')
         except:
             log.warn(f'Topic {topic} only has {len(peaks)} peaks, pycistarget failed')
             topics_results[topic] = None
-    with open(topics_outfile, 'wb') as f: dill.dump(topics_results, f)
 
     log.log(f'Running pycisTarget for {dataset}/{prefix} using {len(dar_pr)} DARs across {cell_type}', calling_file = 'run_cistopic')
-
     for ct, peaks in tqdm(dar_pr.items(), desc = f'Running pycisTarget for {dataset}/{prefix} DARs', total = len(dar_pr)):
         if ct in dar_results and dar_results[ct] is not None and not force: continue
         try:
             ctx_obj = cisTarget(region_set = peaks, name = ct, **metadata)
             ctx_obj.run_ctx(ctx_db)
-            dar_results[ct] = ctx_obj
-            ctx_obj.write_hdf5(dar_out_h5, mode = 'a')
+            ctx_obj.write_hdf5(dar_outfile, mode = 'a')
         except Exception as e:
             log.warn(f'Error running pycisTarget for {ct} in {dataset}/{prefix}: {e}', calling_file = 'run_cistopic')
-            dar_results[ct] = None
-    with open(dar_outfile, 'wb') as f: dill.dump(dar_results, f)
 
+    if no_return: return None, None
+    topics_results = read_hdf5(topics_outfile)
+    dar_results = read_hdf5(dar_outfile)
     return topics_results, dar_results
 
 def _run_cistarget_dem(dataset, prefix, outdir, cell_type, binarised_topics_pr, dar_pr, background_pr, dem_db_path, motif_annot_path,
     species = 'homo_sapiens', adjpval_thr = 0.05, log2fc_thr = 1.0, mean_fg_thr = 0.0, motif_hit_thr = None, annot_version = 'v10nr_clust',
     annotation_to_use = ['Direct_annot','Motif_similarity_annot','Orthology_annot','Motif_similarity_and_Orthology_annot'],
-    motif_similarity_fdr = 0.001, orthologous_identity_threshold = 0.5, motifs_to_use = None, seed = 19260817, force = False):
+    motif_similarity_fdr = 0.001, orthologous_identity_threshold = 0.5, motifs_to_use = None, seed = 19260817, force = False, no_return = True):
     # default arguments are copied from pycistarget package default
 
-    import dill
+    import h5py
     try: import pyranges as pr
     except: import pyranges1 as pr
-    topics_outfile = f'{outdir}/{prefix}.cistopic.k_{len(binarised_topics_pr)}.cistarget_dem.pkl'
-    topics_out_h5 = f'{outdir}/{prefix}.cistopic.k_{len(binarised_topics_pr)}.cistarget_dem.h5'
-    dar_outfile = f'{outdir}/{prefix}.cistopic.dar.{cell_type}.cistarget_dem.pkl'
-    dar_out_h5 = f'{outdir}/{prefix}.cistopic.dar.{cell_type}.cistarget_dem.h5'
+    from pycistarget.input_output import read_hdf5
 
-    if not os.path.isfile(topics_outfile) or force:
-        topics_results = dict()
-    else:
-        try:
-            with open(topics_outfile, 'rb') as f: topics_results = dill.load(f)
-        except:
-            topics_results = dict()
-    if not os.path.isfile(dar_outfile) or force:
-        dar_results = dict()
-    else:
-        try:
-            with open(dar_outfile, 'rb') as f: dar_results = dill.load(f)
-        except:
-            dar_results = dict()
-    if all([topics_results[topic] is not None for topic in topics_results]) and all([dar_results[ct] is not None for ct in dar_results]) and \
-        all([topic in topics_results for topic in binarised_topics_pr.keys()]) and all([ct in dar_results for ct in dar_pr.keys()]):
+    topics_outfile = f'{outdir}/{prefix}.cistopic.k_{len(binarised_topics_pr)}.cistarget_dem.h5'
+    dar_outfile = f'{outdir}/{prefix}.cistopic.dar.{cell_type}.cistarget_dem.h5'
+
+    if os.path.isfile(topics_outfile) and force: os.remove(topics_outfile)
+    if os.path.isfile(dar_outfile) and force: os.remove(dar_outfile)
+    if os.path.isfile(topics_outfile):
+        with h5py.File(topics_outfile, 'r') as file: topics_completed = list(file.keys())
+    else: topics_completed = []
+    if os.path.isfile(dar_outfile):
+        with h5py.File(dar_outfile, 'r') as file: dar_completed = list(file.keys())
+    else: dar_completed = []
+
+    if all([topic in topics_completed for topic in binarised_topics_pr.keys()]) and all([ct in dar_completed for ct in dar_pr.keys()]):
         log.log(f'pycisTarget DEM results for {dataset}/{prefix} already exist, skipping pycisTarget DEM', calling_file = 'run_cistopic')
+        if no_return: return None, None
+        topics_results = read_hdf5(topics_outfile)
+        dar_results = read_hdf5(dar_outfile)
         return topics_results, dar_results
 
-    from pycistarget.motif_enrichment_dem import DEMDatabase, DEM, get_foreground_and_background_regions
+    from pycistarget.motif_enrichment_dem import DEMDatabase, DEM
     log.log(f'Reading DEM database from {dem_db_path}', calling_file = 'run_cistopic')
     dem_db = DEMDatabase(dem_db_path)
     _, dem_scores = dem_db.get_scores( # merge all regions to read scores from memory
@@ -514,7 +507,7 @@ def _run_cistarget_dem(dataset, prefix, outdir, cell_type, binarised_topics_pr, 
         motif_similarity_fdr = motif_similarity_fdr, orthologous_identity_threshold = orthologous_identity_threshold, motifs_to_use = motifs_to_use)
 
     for topic, peaks in tqdm(binarised_topics_pr.items(), desc = f'Running pycisTarget DEM for {dataset}/{prefix} topics', total = len(binarised_topics_pr)):
-        if topic in topics_results and topics_results[topic] is not None and not force: continue
+        if topic in topics_completed: continue
         try:
             # remove foreground from background
             # fg, bg = get_foreground_and_background_regions(peaks, background_pr, 
@@ -523,29 +516,26 @@ def _run_cistarget_dem(dataset, prefix, outdir, cell_type, binarised_topics_pr, 
             fg = peaks; bg = background_pr.subtract(peaks) # remove foreground from background
             dem_obj = DEM(foreground_regions = fg, background_regions = bg, name = topic, **metadata)
             dem_obj.run(dem_db, dem_scores) # run(dem_db) for pycistarget 1.1.0, current version manually edited for 1.2.0
-            topics_results[topic] = dem_obj
-            dem_obj.write_hdf5(topics_out_h5, mode = 'a')
+            dem_obj.write_hdf5(topics_outfile, mode = 'a')
         except:
             log.warn(f'Topic {topic} only has {len(peaks)} peaks, pycistarget DEM failed')
-            topics_results[topic] = None
-    with open(topics_outfile, 'wb') as f: dill.dump(topics_results, f)
 
     log.log(f'Running pycisTarget DEM for {dataset}/{prefix} using {len(dar_pr)} DARs across {cell_type}', calling_file = 'run_cistopic')
     for ct, peaks in tqdm(dar_pr.items(), desc = f'Running pycisTarget DEM for {dataset}/{prefix} DARs', total = len(dar_pr)):
-        if ct in dar_results and dar_results[ct] is not None and not force: continue
+        if ct in dar_completed: continue
         try:
             # remove foreground from background
             fg = peaks
             bg = background_pr.subtract(peaks) # automatically removes foreground from background
             dem_obj = DEM(foreground_regions = fg, background_regions = bg, name = ct, **metadata)
             dem_obj.run(dem_db, dem_scores)
-            dar_results[ct] = dem_obj
-            dem_obj.write_hdf5(dar_out_h5, mode = 'a')
+            dem_obj.write_hdf5(dar_outfile, mode = 'a')
         except:
             log.warn(f'DAR {ct} only has {len(peaks)} peaks, pycistarget DEM failed')
-            dar_results[ct] = None
-    with open(dar_outfile, 'wb') as f: dill.dump(dar_results, f)
 
+    if no_return: return None, None
+    topics_results = read_hdf5(topics_outfile)
+    dar_results = read_hdf5(dar_outfile)
     return topics_results, dar_results
 
 def run_cistopic(dataset, prefix, outdir, n_components = range(25, 501, 25), 
@@ -607,10 +597,10 @@ def run_cistopic(dataset, prefix, outdir, n_components = range(25, 501, 25),
             dar_greatpy.to_csv(f'{outdir}/{prefix}.cistopic.dar.{ct}.greatpy.txt', sep = '\t', index = False)
 
     # pycisTarget pipeline
-    topics_ctx, dar_ctx = _run_cistarget_ctx(dataset, prefix, outdir, cell_type[0], binarised_topics_pr, dar_pr,
+    _run_cistarget_ctx(dataset, prefix, outdir, cell_type[0], binarised_topics_pr, dar_pr,
         ctx_db_path = f'{scenic_db}/hg38_screen_v10_clust.regions_vs_motifs.rankings.feather',
         motif_annot_path = f'{scenic_db}/motifs-v10nr_clust-nr.hgnc-m0.001-o0.0.tbl',
-        force = force) # use default arguments for pycisTarget, which are copied from pycistarget package default
+        force = force, no_return = True) # use default arguments for pycisTarget, which are copied from pycistarget package default
 
     # background regions are all peaks in the dataset
     import h5py
@@ -621,10 +611,10 @@ def run_cistopic(dataset, prefix, outdir, n_components = range(25, 501, 25),
             starts = var_names.str.split(':|-').str[1].astype(int),
             ends = var_names.str.split(':|-').str[2].astype(int)
         )
-    topics_dem, dar_dem = _run_cistarget_dem(dataset, prefix, outdir, cell_type[0], binarised_topics_pr, dar_pr, background_pr,
+    _run_cistarget_dem(dataset, prefix, outdir, cell_type[0], binarised_topics_pr, dar_pr, background_pr,
         dem_db_path = f'{scenic_db}/hg38_screen_v10_clust.regions_vs_motifs.scores.feather',
         motif_annot_path = f'{scenic_db}/motifs-v10nr_clust-nr.hgnc-m0.001-o0.0.tbl',
-        seed = seed, force = force) # use default arguments for pycisTarget, which are copied from pycistarget package default
+        seed = seed, force = force, no_return = True) # use default arguments for pycisTarget, which are copied from pycistarget package default
 
     # if all workers have finished, clean cache files that cannot be reused
     for x in glob.glob(f'{outdir}/temp/*state.mallet.gz') + glob.glob(f'{outdir}/temp/*inferencer.mallet') + \
