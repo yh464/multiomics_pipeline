@@ -421,9 +421,11 @@ def _run_cistarget_ctx(dataset, prefix, outdir, cell_type, binarised_topics_pr, 
     if os.path.isfile(dar_outfile):
         with h5py.File(dar_outfile, 'r') as file: dar_completed = list(file.keys())
     else: dar_completed = []
+    log.log(f'{len(topics_completed)} / {len(binarised_topics_pr)} topics completed pycisTarget for {dataset}/{prefix}', calling_file = 'run_cistopic')
+    log.log(f'{len(dar_completed)} / {len(dar_pr)} DARs completed pycisTarget for {dataset}/{prefix}', calling_file = 'run_cistopic')
 
     if all([topic in topics_completed for topic in binarised_topics_pr.keys()]) and all([ct in dar_completed for ct in dar_pr.keys()]):
-        log.log(f'pycisTarget DEM results for {dataset}/{prefix} already exist, skipping pycisTarget DEM', calling_file = 'run_cistopic')
+        log.log(f'pycisTarget results for {dataset}/{prefix} already exist, skipping pycisTarget', calling_file = 'run_cistopic')
         if no_return: return None, None
         topics_results = read_hdf5(topics_outfile)
         dar_results = read_hdf5(dar_outfile)
@@ -456,8 +458,8 @@ def _run_cistarget_ctx(dataset, prefix, outdir, cell_type, binarised_topics_pr, 
             ctx_obj = cisTarget(region_set = peaks, name = ct, **metadata)
             ctx_obj.run_ctx(ctx_db)
             ctx_obj.write_hdf5(dar_outfile, mode = 'a')
-        except Exception as e:
-            log.warn(f'Error running pycisTarget for {ct} in {dataset}/{prefix}: {e}', calling_file = 'run_cistopic')
+        except:
+            log.warn(f'DAR {ct} only has {len(peaks)} peaks, pycistarget failed', calling_file = 'run_cistopic')
 
     if no_return: return None, None
     topics_results = read_hdf5(topics_outfile)
@@ -486,6 +488,8 @@ def _run_cistarget_dem(dataset, prefix, outdir, cell_type, binarised_topics_pr, 
     if os.path.isfile(dar_outfile):
         with h5py.File(dar_outfile, 'r') as file: dar_completed = list(file.keys())
     else: dar_completed = []
+    log.log(f'{len(topics_completed)} / {len(binarised_topics_pr)} topics completed pycisTarget DEM for {dataset}/{prefix}', calling_file = 'run_cistopic')
+    log.log(f'{len(dar_completed)} / {len(dar_pr)} DARs completed pycisTarget DEM for {dataset}/{prefix}', calling_file = 'run_cistopic')
 
     if all([topic in topics_completed for topic in binarised_topics_pr.keys()]) and all([ct in dar_completed for ct in dar_pr.keys()]):
         log.log(f'pycisTarget DEM results for {dataset}/{prefix} already exist, skipping pycisTarget DEM', calling_file = 'run_cistopic')
