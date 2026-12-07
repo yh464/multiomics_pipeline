@@ -448,7 +448,6 @@ def _run_cistarget_ctx(dataset, prefix, outdir, cell_type, binarised_topics_pr, 
             ctx_obj.write_hdf5(topics_outfile, mode = 'a')
         except:
             log.warn(f'Topic {topic} only has {len(peaks)} peaks, pycistarget failed')
-            topics_results[topic] = None
 
     log.log(f'Running pycisTarget for {dataset}/{prefix} using {len(dar_pr)} DARs across {cell_type}', calling_file = 'run_cistopic')
     for ct, peaks in tqdm(dar_pr.items(), desc = f'Running pycisTarget for {dataset}/{prefix} DARs', total = len(dar_pr)):
