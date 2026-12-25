@@ -28,8 +28,9 @@ def check_metadata_index(metadata, id_mismatch):
 
     print(id_mismatch)
     example_row = metadata.loc[metadata.index.str.contains(id_mismatch), :]
-    print(example_row)
+    print(example_row.T)
     if example_row.shape[0] != 1: return None
+    example_row = example_row.iloc[0, :].T.astype(str).to_frame().T
 
     # find a column that exactly matches the example barcode
     exact_match = [col for col in metadata.columns if example_row.loc[example_row.index[0], col].astype(str) == id_mismatch]
