@@ -26,7 +26,9 @@ def check_metadata_index(metadata, id_mismatch):
     # try a few common tweaks to the cell ID column to match the fragments file 
     # first find the row (cell) that corresponds to the example barcode
 
+    print(id_mismatch)
     example_row = metadata.loc[metadata.index.str.contains(id_mismatch), :]
+    print(example_row)
     if example_row.shape[0] != 1: return None
 
     # find a column that exactly matches the example barcode
