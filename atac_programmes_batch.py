@@ -8,6 +8,7 @@ Pipelines to identify gene programmes from scATAC-seq data
 '''
 
 import os
+import pandas as pd
 from _utils.logger import logger
 log = logger()
 from _utils.path import project, toolbox
@@ -18,6 +19,46 @@ from _utils.slurm import array_submitter, add_slurm_args_dec
 from atac_programmes import add_cmd_args, check_cistopic_complete, check_scopen_complete
 add_cmd_args = add_slurm_args_dec(add_cmd_args)
 from _utils.adatatools import select_metadata_cols, check_atac
+
+def check_metadata_index(metadata, id_mismatch):
+    if not id_mismatch: return metadata
+    # if there is a mismatch, an example barcode is passed to the id_mismatch variable
+    # try a few common tweaks to the cell ID column to match the fragments file 
+    # first find the row (cell) that corresponds to the example barcode
+
+    example_row = metadata.loc[metadata.index.str.contains(id_mismatch), :]
+    if example_row.shape[0] != 1: return None
+
+    # find a column that exactly matches the example barcode
+    exact_match = [col for col in metadata.columns if example_row.loc[example_row.index[0], col].astype(str) == id_mismatch]
+    if len(exact_match) > 0:
+        metadata = metadata.set_index(exact_match[0])
+        metadata.index.name = 'cell_id'
+        return metadata
+
+    # try to find a column that looks like (subject_id)(separator)(barcode) or (barcode)(separator)(subject_id), or with more components linked by separators
+    metadata = metadata.reset_index(names = 'orig_id')
+    nonexact_match = [col for col in metadata.columns if example_row.loc[example_row.index[0], col].astype(str).contains(id_mismatch)]
+    for col in nonexact_match:
+        # find the character before and after the example barcode in the metadata column
+        example_id = example_row.loc[example_row.index[0], col].astype(str)
+        idx = example_id.find(id_mismatch)
+        if idx == -1: raise RuntimeError('Unexpected error in check_metadata_index, check code')
+        prefix = example_id[:idx]
+        suffix = example_id[idx+len(id_mismatch):]
+        
+        separator_before = prefix[-1] if prefix != '' else ''
+        separator_after = suffix[0] if suffix != '' else ''
+        if separator_before == separator_after: test_id_df = metadata[:, col].str.split(separator_before, expand = True)
+        else: test_id_df = metadata[:, col].str.split(f'[{separator_before}{separator_after}]', expand = True)
+
+        for i in range(test_id_df.shape[1]):
+            test_id = test_id_df.iloc[:, i].astype(str)
+            if id_mismatch in test_id.values:
+                metadata = metadata.set_index(test_id) 
+                metadata.index.name = 'cell_id'
+                return metadata
+    else: return None
 
 def main(args):
     cistopic_prep_submitter = array_submitter(name = 'cistopic_prep_batch_' + '_'.join(args.datasets),
@@ -30,16 +71,24 @@ def main(args):
         partition = 'icelake-himem', n_cpu = 32, timeout = 720, env = tool['scopen'], dependency = scopen_prep_submitter)
     cicero_submitter = array_submitter(name = 'cicero_batch_' + '_'.join(args.datasets),
         partition = 'icelake-himem', n_cpu = 32, timeout = 720, env = 'sctoolsr')
+    scprinter_prep_submitter = array_submitter(name = 'scprinter_prep_batch_' + '_'.join(args.datasets),
+        partition = 'icelake-himem', n_cpu = 32, timeout = 720, env = tool['scprinter'])
+    scprinter_submitter = array_submitter(name = 'scprinter_batch_' + '_'.join(args.datasets),
+        partition = 'ampere', n_gpu = 1, timeout = 720, env = tool['scprinter'], dependency = scprinter_prep_submitter)
     
     h5ad = proj.find_h5ad(args.datasets, normalised = False)
+    frag = proj.find_atac_fragments(args.datasets)
+
     cistopic_outdir = 'programmes/cistopic/$dataset/$prefix'
     proj.register('atac_programmes_cistopic',f'{cistopic_outdir}/$prefix.cistopic.k_$k.topic_loadings.txt.gz')
+    proj.register('atac_programmes_cistarget',f'{cistopic_outdir}/$prefix.cistopic.k_$k.cistarget_ctx.h5')
+    proj.register('atac_programmes_dem', f'{cistopic_outdir}/$prefix.cistopic.k_$k.cistarget_dem.h5')
     scopen_outdir = 'programmes/scopen/$dataset/$prefix'
     proj.register('atac_programmes_scopen',f'{scopen_outdir}/$prefix.scopen.k_$k.weights.txt')
     cicero_outdir = 'programmes/cicero/$dataset/$prefix'
     proj.register('atac_programmes_cicero',f'{cicero_outdir}/$prefix.cicero.ccans.txt')
-    chromvar_outdir = 'programmes/chromvar/$dataset/$prefix'
-    # TODO
+    scprinter_outdir = 'programmes/scprinter/$dataset/$prefix'
+    proj.register('atac_programmes_scprinter',f'{scprinter_outdir}/$prefix.scprinter.$celltype.tfbs.h5ad')
 
     tmpdir = f'{proj.project_root}/temp'
     os.makedirs(tmpdir, exist_ok = True)
@@ -116,9 +165,49 @@ def main(args):
             if getattr(args, 'force'): all_cicero_cmds = [x + ' --force' for x in all_cicero_cmds]
             cicero_submitter.add(*all_cicero_cmds)
 
+    for dataset, prefix, metadata_h5ad, id_mismatch in frag:
+        # convert metadata into a txt file with the same prefix as the fragments file
+        if not os.path.isfile(f'{proj.project_root}/raw/{dataset}/{prefix}.metadata.txt'):
+            if metadata_h5ad is None:
+                log.warn(f'Metadata file not found for {dataset}/{prefix}, skipping', calling_file = 'atac_programmes_batch')
+                continue
+            import scanpy as sc
+            metadata_adata = sc.read_h5ad(metadata_h5ad, 'r')
+            metadata = pd.concat([metadata_adata.obs] + 
+                [
+                    pd.DataFrame(metadata_adata.obsm[key], 
+                                index = metadata_adata.obs_names, 
+                                columns = [key + '_' + str(i) for i in range(metadata_adata.obsm[key].shape[1])])
+                    for key in metadata_adata.obsm.keys()
+                ])
+            metadata.columns = metadata.obs.columns.str.lower()
+            metadata = check_metadata_index(metadata, id_mismatch)
+            if metadata is None:
+                log.warn(f'ID mismatch cannot be resolved for {dataset}/{prefix} metadata, skipping', calling_file = 'atac_programmes_batch')
+                continue
+            metadata.to_csv(f'{proj.project_root}/raw/{dataset}/{prefix}.metadata.txt', sep = '\t')
+        else: metadata = pd.read_csv(f'{proj.project_root}/raw/{dataset}/{prefix}.metadata.txt', sep = '\t', index_col = 0)
+
+        if args.cell_type == ['cell_type']: selected_cell_types = select_metadata_cols(default = args.cell_type, df = metadata)
+        else: selected_cell_types = args.cell_type
+
+        if not any([metadata.columns.str.contains(embedding).any() for embedding in ['X_umap', 'X_tsne'] + args.embedding]):
+            for col in metadata.columns: log.log(f'    {col}')
+            embedding = [input('Please manually enter the name of the embedding from the above: ')]
+        else: embedding = args.embedding + ['X_umap', 'X_tsne']   
+
+        if args.scprinter:
+            cmd = ['python', 'atac_programmes.py', dataset, prefix, '--scprinter', '--cell_type'] + selected_cell_types + ['--embedding'] + embedding
+
+            scprinter_outdir = os.path.dirname(proj.to_pathname('atac_programmes_scprinter', dataset = dataset, prefix = prefix))
+            if not os.path.isfile(f'{scprinter_outdir}/{prefix}.scprinter.h5ad'.replace('_fragments','')) or args.force:
+                scprinter_prep_submitter.add(cmd + ' --worker -1')
+            for worker_id in range(args.niter + 1): scprinter_submitter.add(cmd + f' --worker {worker_id}')
+
     cistopic_submitter.submit()
     scopen_submitter.submit()
     cicero_submitter.submit()
+    scprinter_submitter.submit()
 
 if __name__ == '__main__':
     import argparse
@@ -126,9 +215,10 @@ if __name__ == '__main__':
     parser.add_argument('datasets', nargs = '+', help = 'List of dataset names / prefixes to process')
     parser = add_cmd_args(parser)
     args = parser.parse_args()
-    if not args.cistopic and not args.scopen and not args.cicero:
+    if not args.cistopic and not args.scopen and not args.cicero and not args.scprinter:
         log.warn('No method selected, defaults to cistopic')
         args.cistopic = True
+    if args.scprinter: args.niter = 5 # default to 5-fold validation for seq2PRINT
 
     from _utils import cmdhistory
     log.splash(args)

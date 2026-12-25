@@ -131,6 +131,64 @@ class project():
         if long: return out_long
         else: return out
 
+    def find_atac_fragments(self, *datasets):
+        # atac fragments can be stored in three different formats:
+        # 1. fragments.tsv (.gz or .bgz)
+        # 2. fragments.h5ad
+        # 3. a directory containing fragments.tsv(.gz/.bgz)
+        dirname = f'{self.project_root}/raw'
+        out = []
+        if len(datasets) == 0: return []
+        if type(datasets[0]) in [list, tuple]:
+            datasets = [y for x in datasets for y in x]
+
+        for p in sorted(datasets):
+            pdir = p.split('/')[0]
+            if p.find('/') < 0: ppat = '*'
+            elif p.find('^') >= 0: ppat = p.split('/')[1].replace('^','') # strict matching
+            else: ppat = '*' + p.split('/')[1] + '*'
+            for x in sorted(os.listdir(f'{dirname}/{pdir}')):
+                if not fnmatch(x, f'{ppat}.h5ad') and not fnmatch(x, f'{ppat}.tsv*') and not os.path.isdir(f'{dirname}/{pdir}/{x}'): continue
+                prefix = x.replace('.h5ad','').replace('.tsv','').replace('.gz','').replace('.bgz','')
+
+                if os.path.isdir(f'{dirname}/{pdir}/{x}'):
+                    files = glob.glob(f'{dirname}/{pdir}/{x}/*.tsv*')
+                    if len(files) == 0: continue
+                    test_file = files[0]
+                    log.log(f'Found ATAC fragments for {pdir}/{x}, which is a directory containing {len(files)} tsv files', calling_file = 'path/find_atac_fragments')
+                else:
+                    fmt = 'h5ad' if x.find('.h5ad') >= 0 else 'tsv'
+                    log.log(f'Found ATAC fragments for {pdir}/{prefix} in {fmt} format', calling_file = 'path/find_atac_fragments')
+                    test_file = f'{dirname}/{pdir}/{x}'
+                
+                # check the barcode format by reading one line of the test file
+                if test_file.endswith('.h5ad'):
+                    import h5py
+                    with h5py.File(test_file, 'r') as f:
+                        cell_id = f['obs'][f['obs'].attrs['_index']][0]
+                    metadata_h5ad = test_file; id_mismatch = False
+                else:
+                    df = pd.read_table(test_file, nrows = 1, header = None, comment = '#')
+                    cell_id = df.iloc[0, 3] # chr, start, end, barcode, count
+                    metadata_h5ad = f'{dirname}/{pdir}/{prefix}'.replace('fragments','peaks').replace('frags','peaks').replace('frag','peaks') + '.h5ad'
+                    metadata_h5ad = metadata_h5ad if os.path.isfile(metadata_h5ad) else None
+                    if metadata_h5ad is None:
+                        log.warn(f'No corresponding metadata h5ad file found for {pdir}/{prefix}',  calling_file = 'path/find_atac_fragments')
+                    else:
+                        with h5py.File(metadata_h5ad, 'r') as f:
+                            cell_id_meta = f['obs'][f['obs'].attrs['_index']]
+                        log.log(f'Barcode format for {pdir:20}/{prefix:30} (metadata): {cell_id_meta[0]}', calling_file = 'path/find_atac_fragments')
+                        if cell_id not in cell_id_meta:
+                            id_mismatch = cell_id
+                            log.warn(f'Barcode format mismatch for {pdir}/{prefix}', calling_file = 'path/find_atac_fragments')
+                        else: id_mismatch = False
+                log.log(f'Barcode format for {pdir:20}/{prefix:30}: {cell_id}', calling_file = 'path/find_atac_fragments')
+                
+                out.append((pdir, prefix, metadata_h5ad, id_mismatch))
+                
+        log.log(f'Found ATAC fragments for {len(out)} datasets', calling_file = 'path/find_atac_fragments')
+        return out
+
     def _to_long_format(self, *datasets):
         if not isinstance(datasets[0], list) and not isinstance(datasets[0][0], tuple): 
             datasets = self.find_h5ad(datasets) # cmdline input into 'datasets'

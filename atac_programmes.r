@@ -15,6 +15,7 @@ parser$add_argument('--chromvar', action = 'store_true', help = 'Run chromVAR to
 parser$add_argument('--downsample', type = 'integer', default = -1, 
     help = 'Downsample the input AnnData object to a maximum number of cells, default: -1 (automatic), specify 0 to disable')
 parser$add_argument('--cell_type', nargs = '*', default = c('cell_type'), help = 'Cell type column name in the input AnnData object, default: cell_type')
+parser$add_argument('--time_key', nargs = '*', default = c('age'), help = 'Time column name in the input AnnData object, default: age')
 parser$add_argument('-f','--force', action = 'store_true', help = 'Force overwrite')
 
 args = parser$parse_args(commandArgs(TRUE))
@@ -125,12 +126,17 @@ run.cicero = function(args) { # run_cicero is a cicero package function so use d
         tsne = adata$obsm[['X_tsne']]
         reducedDims(cds)$tSNE = as.matrix(tsne)
         cicero_cds = make_cicero_cds(cds, reduced_coordinates = reducedDims(cds)$tSNE)
-    } else if ('LSI' %in% names(adata$obsm)) {
-        lsi = adata$obsm[['LSI']]
-        reducedDims(cds)$LSI = as.matrix(lsi)
-        cicero_cds = make_cicero_cds(cds, reduced_coordinates = reducedDims(cds)$LSI)
     } else {
-        stop('No dimensionality reduction results found in the input AnnData object.')
+        # run UMAP - this may be slow!
+        print('WARNING: No UMAP or tSNE coordinates found in the input AnnData object. Running UMAP which may be slow')
+        if ('LSI' %in% names(adata$obsm)) {
+            lsi = adata$obsm[['LSI']]
+            reducedDims(cds)$LSI = as.matrix(lsi)
+        } else {
+            cds = preprocess_cds(cds, method = 'LSI')
+        }
+        cds = reduce_dimension(cds, reduction_method = 'UMAP', preprocess_method = 'LSI')
+        cicero_cds = make_cicero_cds(cds, reduced_coordinates = reducedDims(cds)$UMAP)
     }
 
     # run cicero
@@ -153,7 +159,7 @@ run.cicero = function(args) { # run_cicero is a cicero package function so use d
     # CCANs is a dataframe with columns: peak, CCAN; 
     # for downstream analysis, use 
     # CCANs %>% group_by(CCAN) %>% summarise(peaks = list(peak)) to get a list of peaks for each CCAN
-
+    # There are >1000 CCANs so not suitable for direct enrichment analyses
 }
 
 #### ChromVAR main code ####

@@ -180,13 +180,15 @@ def check_atac(dataset = None, prefix = None, adata = None):
     return True
 
 # functions to prompt to command line to select metadata columns/names
-def select_metadata_cols(dataset = None, prefix = None, default = [], input_string = 'cell type', axis = 'obs', adata = None):
+def select_metadata_cols(dataset = None, prefix = None, default = [], input_string = 'cell type', axis = 'obs', adata = None, df = None):
     assert axis in ['obs', 'var'], 'axis must be either obs or var'
-    if adata is None:
+    if adata is None and df is None:
         with h5py.File(proj.to_pathname('raw', dataset, prefix), 'r') as file:
             if 'column-order' in file[axis].attrs.keys(): columns = list(file[axis].attrs['column-order'])
             else: columns = list(file[axis].keys())
-    else: columns = adata.obs.columns if axis == 'obs' else adata.var.columns
+    elif adata is not None: columns = adata.obs.columns if axis == 'obs' else adata.var.columns
+    else: columns = df.columns
+    columns = [x for x in columns if not any([x.lower().contains(y) for y in ['umap','tsne','pca','embedding','lsi']])] # remove embedding columns
     default = [x.lower() for x in default]
     default = [x for x in columns if x.lower() in default]
     # take keyboard input to select cell type columns

@@ -8,7 +8,7 @@ Python pipelines to identify gene programmes from scATAC-seq data
 '''
 
 # scanpy takes long to import so needs to be imported in each sub-function
-import os, time, pickle, glob, re, gc
+import os, time, pickle, glob, re, gc, subprocess
 from multiprocessing import Pool
 import numpy as np
 import pandas as pd
@@ -720,6 +720,208 @@ def run_scopen(dataset, prefix, outdir, n_components = range(25, 501, 25), n_pea
         greatpy_results.to_csv(f'{outdir}/{prefix}.scopen.k_{kl.knee}.top{top}.greatpy.txt', sep = '\t', index = False)
 # endregion
 
+# region: scPrinter pipeline
+def run_scprinter(dataset, prefix, outdir, worker = 0, cell_type = ['cell_type'], embedding = ['X_umap'], seed = 19260817, force = False, savedir = None, **kwargs):
+
+    files = glob.glob(f'{proj.project_root}/raw/{dataset}/{prefix}.tsv*')
+    if len(files) == 0: files = glob.glob(f'{proj.project_root}/raw/{dataset}/{prefix}/*.tsv*')
+    if len(files) == 0: 
+        log.error(f'scPrinter only supports TSV formatted fragment files as input, check data for {dataset}/{prefix}', calling_file = 'run_scprinter')
+
+    gpu = (os.system('nvtop') == 0) # check if GPU is available
+    if not gpu and worker >= 0:
+        log.error('GPU is required for scPrinter and chromVAR, specify worker = -1 only for preprocessing', calling_file = 'run_scprinter')
+        raise RuntimeError()
+
+    # preprocessing step: only CPU is needed
+    import scprinter as scp
+    import scanpy as sc
+    import anndata as ad
+
+    out_prefix = prefix.replace('_fragments','')
+    printer_file = f'{outdir}/{out_prefix}.scprinter.h5ad'
+    peaks_file = f'{outdir}/{out_prefix}.scprinter.seq2print_peaks.bed'
+    peaks_filtered = f'{outdir}/{out_prefix}.scprinter.filtered_peaks.bed'
+    cv_file = f'{outdir}/{out_prefix}.scprinter.chromvar_peaks.bed'
+    cv_matrix = f'{outdir}/{out_prefix}.scprinter.chromvar_matrix.h5ad'
+    if not os.path.isfile(printer_file) or not os.path.isfile(peaks_file) or not os.path.isfile(cv_file) or not os.path.isfile(cv_matrix) or force:
+        if gpu: log.error('Preprocessing should be run on CPU, please specify worker = -1', calling_file = 'run_scprinter')
+
+        if not os.path.isfile(printer_file) or force:
+            printer = scp.pp.import_fragments(
+                files, barcodes = None, savename = printer_file,
+                genome = scp.genome.hg38,
+                low_memory = False # TO CHECK
+            )
+        else: printer = scp.load_printer(printer_file, genome = scp.genome.hg38)
+
+        if not os.path.isfile(peaks_file) or force:
+            scp.pp.call_peaks(printer = printer, frag_file = files, cell_grouping = [None], group_names = ['all'], 
+                preset = 'seq2PRINT', n_jobs = n_cpu, overwrite = not force)
+            cleaned_peaks = pd.DataFrame(printer.uns["peak_calling"]['all_cleaned'][:])
+            cleaned_peaks.to_csv(peaks_file, sep = '\t', index = False, header = False)
+
+        if not os.path.isfile(cv_file) or not os.path.isfile(peaks_filtered) or not os.path.isfile(cv_matrix) or force:
+            scp.pp.call_peaks(printer = printer, frag_file = files, cell_grouping = [None], group_names = ['chromvar_all'], 
+                preset = 'chromvar', n_jobs = n_cpu, overwrite = not force)
+            cleaned_peaks = pd.DataFrame(printer.uns["peak_calling"]['chromvar_all_cleaned'][:])
+            cleaned_peaks.to_csv(cv_file, sep = '\t', index = False, header = False)
+            cv_adata = scp.pp.make_peak_matrix(printer, regions = cv_file)
+            # filter out peaks with zero counts across all cells
+            cv_adata = cv_adata[:, cv_adata.X.nnz(axis = 0) > 0]
+            sc.write(cv_matrix, cv_adata)
+
+            # filter peaks
+            coverage = np.array(cv_adata.X.sum(axis = 0)).flatten()
+            filtered_peaks = cleaned_peaks.loc[coverage > 0, :]
+            filtered_peaks.to_csv(peaks_filtered, sep = '\t', index = False, header = False)
+
+    if worker < 0:
+        log.log(f'Preprocessing completed for {dataset}/{out_prefix}. Specify worker = 0 for chromVAR and worker > 0 for seq2PRINT', calling_file = 'run_scprinter')
+        return
+
+    # GPU setup
+    import cupy as cp
+    import cupyx as cpx
+    import rmm
+    from rmm.allocators.cupy import rmm_cupy_allocator
+    cuda_visible_devices = os.environ.get('CUDA_VISIBLE_DEVICES', None)
+    if cuda_visible_devices is None:
+        log.warn('CUDA_VISIBLE_DEVICES is not set by environment, initialisation may fail; consider using --gres:gpu:4 for exclusive node access', calling_file = 'run_scprinter')
+    else:
+        cuda_visible_devices = [int(x) for x in cuda_visible_devices.split(',')]
+        log.log(f'Using GPU devices {cuda_visible_devices} for scPrinter / chromVAR', calling_file = 'run_scprinter')
+    rmm.reinitialize(
+        managed_memory=True, # Allows oversubscription
+        pool_allocator=True, # default is False
+        devices=[0]
+    )
+    cp.cuda.set_allocator(rmm_cupy_allocator)
+
+    # load printer object
+    printer = scp.load_printer(printer_file, genome = scp.genome.hg38)
+
+    # run chromVAR on GPU
+    if worker == 0:
+        log.log(f'Running chromVAR on GPU for {dataset}/{out_prefix}', calling_file = 'run_scprinter')
+
+        cv_cisbp = f'{outdir}/{out_prefix}.scprinter.chromvar_cisbp.h5ad'
+        if os.path.isfile(cv_cisbp) and not force:
+            log.log(f'ChromVAR cisbp motif matrix already exists for {dataset}/{out_prefix}, skipping', calling_file = 'run_scprinter')
+            return
+
+        cv_adata = sc.read(cv_matrix)
+
+        scp.chromvar.sample_bg_peaks(cv_adata, genome=scp.genome.hg38, method='chromvar', niterations=250)
+        motif = scp.motifs.FigR_Human_Motifs(scp.genome.hg38,
+            bg=list(cv_adata.uns['bg_freq']),
+            n_jobs=100, # deliberately set to a higher number
+            pvalue=5e-5, mode='motifmatchr')
+        motif.prep_scanner(None, pvalue=5e-5)
+        motif.chromvar_scan(cv_adata)
+
+        chromvar = scp.chromvar.compute_deviations(cv_adata, chunk_size=50000, device='cuda')
+        sc.write(cv_cisbp, chromvar)
+        return
+
+    # if worker > 0, each worker is a fold validation for seq2PRINT
+    seq2print_outdir = f'{outdir}/seq2print'
+    tmpdir = f'{outdir}/temp'
+    os.makedirs(seq2print_outdir, exist_ok=True)
+    os.makedirs(tmpdir, exist_ok=True)
+    import json
+
+    # first run on all cells
+    model_config = scp.tl_seq_model_config(printer, region_path = peaks_file,
+        cell_grouping = printer.obs_names,
+        group_names = ['all'],
+        genome = printer.genome,
+        fold = worker - 1,
+        overwrite_bigwig = not force,
+        model_name = f'{out_prefix}_all_cells',
+        config_save_path = f'{seq2print_outdir}/{out_prefix}.config.fold{worker - 1}.json'
+        )
+
+    pretrained_model_path = f'{seq2print_outdir}/{model_config["savename"]}-pretrained.pt'
+    if not os.path.isfile(pretrained_model_path) or force:
+        log.log(f'Running seq2PRINT on GPU for {dataset}/{out_prefix} fold {worker - 1}', calling_file = 'run_scprinter')
+        cmd = ['seq2print_train',
+            '--config', f'{seq2print_outdir}/{out_prefix}.config.fold{worker - 1}.json',
+            '--temp_dir', tmpdir,
+            '--model_dir', seq2print_outdir,
+            '--data_dir', outdir,
+            '--run_id', 'pretrained',
+            ]
+        if not args.force: cmd.append('--resume')
+
+        try: subprocess.run(cmd, check = True)
+        except subprocess.CalledProcessError as e:
+            log.error(f'seq2PRINT training failed for {dataset}/{out_prefix} fold {worker - 1}: {e}', calling_file = 'run_scprinter')
+            raise e
+
+    # this will generate a random name for the model run ID
+    # scp.tl.launch_seq2print(model_config_path = f'{seq2print_outdir}/{out_prefix}.config.fold{worker - 1}.json',
+    #     temp_dir = tmpdir, model_dir = seq2print_outdir, data_dir = outdir, gpus = cuda_visible_devices, verbose = True, launch = True)
+
+    # then fine tune with cell type labels
+    metadata = pd.read_table(f'{proj.project_root}/raw/{dataset}/{prefix}.metadata.txt', index_col = 0)
+    grouping = metadata.loc[:, [cell_type[0]]].copy().reset_index(names = 'barcode').rename(columns = {cell_type[0]: 'group'})
+    cell_grouping, group_names = scp.utils.df2cell_grouping(printer, grouping)
+    embedding_df = metadata.loc[:,metadata.columns.str.contains(embedding[0])].copy()
+
+    lora_config = scp.tl.seq_lora_model_config(
+        printer,
+        region_path = peaks_file,
+        cell_grouping = cell_grouping,
+        group_names = group_names,
+        embeddings = embedding_df,
+        genome = printer.genome,
+        pretrain_model = pretrained_model_path,
+        overwrite_barcode = not force,
+        model_name = f'{out_prefix}_lora',
+        fold = worker - 1,
+        model_config = f'{seq2print_outdir}/{out_prefix}.config.fold{worker - 1}.json',
+        additional_lora_config = {'lr': 3e-5},
+        config_save_path = f'{seq2print_outdir}/{out_prefix}.lora_config.fold{worker - 1}.json'
+    )
+
+    fine_tuned_model_path = f'{seq2print_outdir}/{lora_config["savename"]}-lora.pt'
+    if not os.path.isfile(fine_tuned_model_path) or force:
+        log.log(f'Fine-tuning seq2PRINT on GPU for {dataset}/{out_prefix} fold {worker - 1}', calling_file = 'run_scprinter')
+        cmd = ['seq2print_train',
+            '--config', f'{seq2print_outdir}/{out_prefix}.lora_config.fold{worker - 1}.json',
+            '--temp_dir', tmpdir,
+            '--model_dir', seq2print_outdir,
+            '--data_dir', outdir,
+            '--run_id', 'lora',
+            ]
+        if not args.force: cmd.append('--resume')
+
+        try: subprocess.run(cmd, check = True)
+        except subprocess.CalledProcessError as e:
+            log.error(f'seq2PRINT fine-tuning failed for {dataset}/{out_prefix} fold {worker - 1}: {e}', calling_file = 'run_scprinter')
+            raise e
+
+    all_models = glob.glob(f'{seq2print_outdir}/*-lora.pt')
+    if len(all_models) < 5:
+        log.log(f'{len(all_models)} / 5 folds completed for seq2PRINT, waiting for other workers to finish', calling_file = 'run_scprinter')
+    else:
+        log.log('All folds completed for seq2PRINT, combining results', calling_file = 'run_scprinter')
+
+    # combine into a transcription factor binding score adata
+    tfbs_file = f'{outdir}/{out_prefix}.scprinter.tfbs.h5ad'
+    if not os.path.isfile(tfbs_file) or force:
+        adata_tfbs = scp.tl.seq_tfbs_seq2print(
+            seq_attr_count = None, seq_attr_footprint = None,
+            genome = printer.genome, region_path = peaks_filtered,
+            model_type = 'lora', model_path = all_models, 
+            lora_config = f'{seq2print_outdir}/{out_prefix}.lora_config.fold0.json', # config is only used to search files, so using the first fold is sufficient
+            group_names = group_names,
+            verbose = True, launch = True, return_adata = True, save_key = f'{out_prefix}.scprinter.tfbs'
+        )
+        sc.write(tfbs_file, adata_tfbs)
+# endregion
+
 @log.profile
 def main(args):
     if args.downsample_only:
@@ -730,6 +932,7 @@ def main(args):
     
     cistopic_outdir = os.path.dirname(proj.to_pathname('atac_programmes_cistopic', args.dataset, args.prefix))
     scopen_outdir = os.path.dirname(proj.to_pathname('atac_programmes_scopen', args.dataset, args.prefix))
+    scprinter_outdir = os.path.dirname(proj.to_pathname('atac_programmes_scprinter', args.dataset, args.prefix))
     if args.cistopic:
         run_cistopic(args.dataset, args.prefix, cistopic_outdir, n_components = args.cistopic_components, worker = args.worker, niter = args.niter,
             alpha = args.cistopic_alpha, eta = args.cistopic_eta, mallet = tool['mallet'], scenic_db = tool['scenic_db'],
@@ -739,8 +942,12 @@ def main(args):
         run_scopen(args.dataset, args.prefix, scopen_outdir, n_components = args.scopen_components, worker = args.worker,
             cell_type = args.cell_type, embedding = args.embedding, time_key = args.time_key, seed = 19260817,
             force = args.force, savedir = args.magma_out if args.magma else None, top = args.top)
-    
 
+    if args.scprinter:
+        run_scprinter(args.dataset, args.prefix, scprinter_outdir, n_components = args.scprinter_components, worker = args.worker,
+            cell_type = args.cell_type, embedding = args.embedding, time_key = args.time_key, seed = 19260817,
+            force = args.force, savedir = args.magma_out if args.magma else None, top = args.top)
+        
 def add_cmd_args(parser):
     parser.add_argument('--cistopic', action = 'store_true', help = 'Run cistopic to identify gene programmes')
     parser.add_argument('--cistopic_components', type = int, nargs = '+', default = [5, 125, 5],
@@ -751,6 +958,8 @@ def add_cmd_args(parser):
     parser.add_argument('--scopen', action = 'store_true', help = 'Run scOpen to identify gene programmes')
     parser.add_argument('--scopen_components', type = int, nargs = '+', default = [5, 125, 5],
         help = 'Number of components to identify for scOpen (start, stop, step), default: 5 to 125 in steps of 5')
+
+    parser.add_argument('--scprinter', action = 'store_true', help = 'Run scPrinter to identify gene programmes')
 
     parser.add_argument('--cicero', action = 'store_true', help = 'Run Cicero to identify co-accessible peaks')
 
