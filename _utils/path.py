@@ -162,8 +162,8 @@ class project():
                     test_file = f'{dirname}/{pdir}/{x}'
                 
                 # check the barcode format by reading one line of the test file
+                import h5py
                 if test_file.endswith('.h5ad'):
-                    import h5py
                     with h5py.File(test_file, 'r') as f:
                         cell_id = f['obs'][f['obs'].attrs['_index']][0]
                     metadata_h5ad = test_file; id_mismatch = False
