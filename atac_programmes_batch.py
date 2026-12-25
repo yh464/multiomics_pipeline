@@ -42,6 +42,7 @@ def check_metadata_index(metadata, id_mismatch):
 
     # try to find a column that looks like (subject_id)(separator)(barcode) or (barcode)(separator)(subject_id), or with more components linked by separators
     metadata = metadata.reset_index(names = 'orig_id')
+    example_row = example_row.reset_index(names = 'orig_id')
     nonexact_match = [col for col in metadata.columns if example_row.loc[example_row.index[0], col].contains(id_mismatch)]
     print(nonexact_match)
     for col in nonexact_match:
@@ -68,9 +69,7 @@ def check_metadata_index(metadata, id_mismatch):
 def main(args):
     cistopic_prep_submitter = array_submitter(name = 'cistopic_prep_batch_' + '_'.join(args.datasets),
         partition = 'icelake-himem', n_cpu = 32, timeout = 720, env = tool['scenicplus'])
-    cistopic_submitter = array_submitter(name = 'cistopic_batch_' + '_'.join(args.datasets)+'_'+str(max(args.cistopic_components)),
-        partition = 'icelake-himem', n_cpu = 32, timeout = 720, env = tool['scenicplus'], dependency = cistopic_prep_submitter)
-    scopen_prep_submitter = array_submitter(name = 'scopen_prep_batch_' + '_'.join(args.datasets),
+    cistopic_submitter = array_submitter(name = 'cistopic_batch_' + '_'.join(ars
         partition = 'icelake-himem', n_cpu = 32, timeout = 720, env = tool['scopen'])
     scopen_submitter = array_submitter(name = 'scopen_batch_' + '_'.join(args.datasets)+'_'+str(max(args.scopen_components)),
         partition = 'icelake-himem', n_cpu = 32, timeout = 720, env = tool['scopen'], dependency = scopen_prep_submitter)
