@@ -176,8 +176,8 @@ class project():
                         log.warn(f'No corresponding metadata h5ad file found for {pdir}/{prefix}',  calling_file = 'path/find_atac_fragments')
                     else:
                         with h5py.File(metadata_h5ad, 'r') as f:
-                            cell_id_meta = f['obs'][f['obs'].attrs['_index']][:]
-                        log.log(f'Barcode format for {pdir:20}/{prefix:30} (metadata): {cell_id_meta[0]}', calling_file = 'path/find_atac_fragments')
+                            cell_id_meta = f['obs'][f['obs'].attrs['_index']][:].astype(str)
+                        log.log(f'Barcode format for {pdir:20}/ {prefix:30} (metadata): {cell_id_meta[0]}', calling_file = 'path/find_atac_fragments')
                         if cell_id not in cell_id_meta:
                             id_mismatch = cell_id
                             log.warn(f'Barcode format mismatch for {pdir}/{prefix}', calling_file = 'path/find_atac_fragments')

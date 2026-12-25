@@ -180,7 +180,7 @@ def main(args):
                                 columns = [key + '_' + str(i) for i in range(metadata_adata.obsm[key].shape[1])])
                     for key in metadata_adata.obsm.keys()
                 ])
-            metadata.columns = metadata.obs.columns.str.lower()
+            metadata.columns = metadata.columns.str.lower()
             metadata = check_metadata_index(metadata, id_mismatch)
             if metadata is None:
                 log.warn(f'ID mismatch cannot be resolved for {dataset}/{prefix} metadata, skipping', calling_file = 'atac_programmes_batch')
