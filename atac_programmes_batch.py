@@ -183,7 +183,7 @@ def main(args):
                                 index = metadata_adata.obs_names, 
                                 columns = [key + '_' + str(i) for i in range(metadata_adata.obsm[key].shape[1])])
                     for key in metadata_adata.obsm.keys()
-                ])
+                ], axis = 1)
             metadata.columns = metadata.columns.str.lower()
             metadata = check_metadata_index(metadata, id_mismatch)
             if metadata is None:
