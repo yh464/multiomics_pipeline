@@ -727,7 +727,7 @@ def run_scprinter(dataset, prefix, outdir, worker = 0, cell_type = ['cell_type']
         files += glob.glob(f'{proj.project_root}/raw/{dataset}/{prefix}/*.tsv*')
     files = [f for f in files if not f.endswith('.tbi')] # remove index files
     sample_names = [
-        f.replace('.tsv','').replace('.gz','').replace('.bgz','').replace('_fragments','').replace('_atac','')
+        f.split('/')[-1].replace('.tsv','').replace('.gz','').replace('.bgz','').replace('_fragments','').replace('_atac','')
         for f in files
     ]
     log.log(f'Found {len(files)} fragment files for {dataset}/{prefix}', calling_file = 'run_scprinter')
