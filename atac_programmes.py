@@ -724,6 +724,7 @@ def run_scopen(dataset, prefix, outdir, n_components = range(25, 501, 25), n_pea
 def run_scprinter(dataset, prefix, outdir, worker = 0, cell_type = ['cell_type'], embedding = ['X_umap'], seed = 19260817, force = False, savedir = None, **kwargs):
 
     files = glob.glob(f'{proj.project_root}/raw/{dataset}/{prefix}.tsv*')
+    files = [f for f in files if not f.endswith('.tbi')] # remove index files
     if len(files) == 0: files = glob.glob(f'{proj.project_root}/raw/{dataset}/{prefix}/*.tsv*')
     if len(files) == 0: 
         log.error(f'scPrinter only supports TSV formatted fragment files as input, check data for {dataset}/{prefix}', calling_file = 'run_scprinter')
@@ -749,7 +750,7 @@ def run_scprinter(dataset, prefix, outdir, worker = 0, cell_type = ['cell_type']
 
         if not os.path.isfile(printer_file) or force:
             printer = scp.pp.import_fragments(
-                files, barcodes = None, savename = printer_file,
+                files, barcodes = [None]*len(files), savename = printer_file,
                 genome = scp.genome.hg38,
                 low_memory = False # TO CHECK
             )
