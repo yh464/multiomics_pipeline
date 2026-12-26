@@ -27,13 +27,14 @@ def check_metadata_index(metadata, id_mismatch):
     # first find the row (cell) that corresponds to the example barcode
 
     print(id_mismatch)
+    metadata = metadata.reset_index(names = 'orig_id').copy(); metadata.index = metadata['orig_id']
     example_row = metadata.loc[metadata.index.str.contains(id_mismatch), :]
     print(example_row.T)
     if example_row.shape[0] != 1: return None
     example_row = example_row.iloc[0, :].T.astype(str).to_frame().T
 
     # find a column that exactly matches the example barcode
-    exact_match = [col for col in metadata.columns if metadata.loc[example_row.index[0], col] == id_mismatch]
+    exact_match = [col for col in metadata.columns if example_row.loc[example_row.index[0], col] == id_mismatch]
     print(exact_match)
     if len(exact_match) > 0:
         metadata = metadata.set_index(exact_match[0])
@@ -41,12 +42,11 @@ def check_metadata_index(metadata, id_mismatch):
         return metadata
 
     # try to find a column that looks like (subject_id)(separator)(barcode) or (barcode)(separator)(subject_id), or with more components linked by separators
-    metadata = metadata.reset_index(names = 'orig_id')
-    nonexact_match = [col for col in metadata.columns if metadata.loc[example_row.index[0], col].contains(id_mismatch)]
+    nonexact_match = [col for col in metadata.columns if example_row.loc[example_row.index[0], col].contains(id_mismatch)]
     print(nonexact_match)
     for col in nonexact_match:
         # find the character before and after the example barcode in the metadata column
-        example_id = metadata.loc[example_row.index[0], col]
+        example_id = example_row.loc[example_row.index[0], col]
         idx = example_id.find(id_mismatch)
         if idx == -1: raise RuntimeError('Unexpected error in check_metadata_index, check code')
         prefix = example_id[:idx]
