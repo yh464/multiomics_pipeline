@@ -93,7 +93,7 @@ def main(args):
     cicero_outdir = 'programmes/cicero/$dataset/$prefix'
     proj.register('atac_programmes_cicero',f'{cicero_outdir}/$prefix.cicero.ccans.txt')
     scprinter_outdir = 'programmes/scprinter/$dataset/$prefix'
-    proj.register('atac_programmes_scprinter',f'{scprinter_outdir}/$prefix.scprinter.$celltype.tfbs.h5ad')
+    proj.register('atac_programmes_scprinter',f'{scprinter_outdir}/$prefix.scprinter.tfbs.h5ad')
 
     tmpdir = f'{proj.project_root}/temp'
     os.makedirs(tmpdir, exist_ok = True)
@@ -203,7 +203,7 @@ def main(args):
 
         if args.scprinter:
             cmd = ['python', 'atac_programmes.py', dataset, prefix, '--scprinter', '--cell_type'] + selected_cell_types + ['--embedding'] + embedding
-
+            cmd = ' '.join(cmd)
             scprinter_outdir = os.path.dirname(proj.to_pathname('atac_programmes_scprinter', dataset = dataset, prefix = prefix))
             if not os.path.isfile(f'{scprinter_outdir}/{prefix}.scprinter.h5ad'.replace('_fragments','')) or args.force:
                 scprinter_prep_submitter.add(cmd + ' --worker -1')
