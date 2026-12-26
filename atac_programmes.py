@@ -722,9 +722,11 @@ def run_scopen(dataset, prefix, outdir, n_components = range(25, 501, 25), n_pea
 
 # region: scPrinter pipeline
 def run_scprinter(dataset, prefix, outdir, worker = 0, cell_type = ['cell_type'], embedding = ['X_umap'], seed = 19260817, force = False, savedir = None, **kwargs):
-
     files = glob.glob(f'{proj.project_root}/raw/{dataset}/{prefix}.tsv*')
+    if os.path.isdir(f'{proj.project_root}/raw/{dataset}/{prefix}'):
+        files += glob.glob(f'{proj.project_root}/raw/{dataset}/{prefix}/*.tsv*')
     files = [f for f in files if not f.endswith('.tbi')] # remove index files
+    log.log(f'Found {len(files)} fragment files for {dataset}/{prefix}', calling_file = 'run_scprinter')
     if len(files) == 0: files = glob.glob(f'{proj.project_root}/raw/{dataset}/{prefix}/*.tsv*')
     if len(files) == 0: 
         log.error(f'scPrinter only supports TSV formatted fragment files as input, check data for {dataset}/{prefix}', calling_file = 'run_scprinter')
