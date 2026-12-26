@@ -726,7 +726,12 @@ def run_scprinter(dataset, prefix, outdir, worker = 0, cell_type = ['cell_type']
     if os.path.isdir(f'{proj.project_root}/raw/{dataset}/{prefix}'):
         files += glob.glob(f'{proj.project_root}/raw/{dataset}/{prefix}/*.tsv*')
     files = [f for f in files if not f.endswith('.tbi')] # remove index files
+    sample_names = [
+        f.replace('.tsv','').replace('.gz','').replace('.bgz','').replace('_fragments','').replace('_atac','')
+        for f in files
+    ]
     log.log(f'Found {len(files)} fragment files for {dataset}/{prefix}', calling_file = 'run_scprinter')
+    for f in files: log.log(f'    {f}', calling_file = 'run_scprinter')
     if len(files) == 0: files = glob.glob(f'{proj.project_root}/raw/{dataset}/{prefix}/*.tsv*')
     if len(files) == 0: 
         log.error(f'scPrinter only supports TSV formatted fragment files as input, check data for {dataset}/{prefix}', calling_file = 'run_scprinter')
@@ -752,7 +757,8 @@ def run_scprinter(dataset, prefix, outdir, worker = 0, cell_type = ['cell_type']
 
         if not os.path.isfile(printer_file) or force:
             printer = scp.pp.import_fragments(
-                files, barcodes = [None]*len(files), savename = printer_file,
+                files, barcodes = [None]*len(files), sample_names = sample_names,
+                savename = printer_file,
                 genome = scp.genome.hg38,
                 low_memory = False # TO CHECK
             )
