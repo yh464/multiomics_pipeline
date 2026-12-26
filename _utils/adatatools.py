@@ -188,7 +188,7 @@ def select_metadata_cols(dataset = None, prefix = None, default = [], input_stri
             else: columns = list(file[axis].keys())
     elif adata is not None: columns = adata.obs.columns if axis == 'obs' else adata.var.columns
     else: columns = df.columns
-    columns = [x for x in columns if not any([x.lower().contains(y) for y in ['umap','tsne','pca','embedding','lsi']])] # remove embedding columns
+    columns = [x for x in columns if not any([x.lower().find(y) > -1 for y in ['umap','tsne','pca','embedding','lsi']])] # remove embedding columns
     default = [x.lower() for x in default]
     default = [x for x in columns if x.lower() in default]
     # take keyboard input to select cell type columns
