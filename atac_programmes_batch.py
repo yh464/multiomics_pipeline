@@ -55,7 +55,7 @@ def check_metadata_index(metadata, id_mismatch):
         separator_before = prefix[-1] if prefix != '' else ''
         separator_after = suffix[0] if suffix != '' else ''
         if separator_before == separator_after: test_id_df = metadata[:, col].str.split(separator_before, expand = True)
-        else: test_id_df = metadata[:, col].str.split(f'[{separator_before}{separator_after}]', expand = True)
+        else: test_id_df = metadata[col].str.split(f'[{separator_before}{separator_after}]', expand = True)
 
         for i in range(test_id_df.shape[1]):
             test_id = test_id_df.iloc[:, i].astype(str)
