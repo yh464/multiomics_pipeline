@@ -42,7 +42,7 @@ def check_metadata_index(metadata, id_mismatch):
         return metadata
 
     # try to find a column that looks like (subject_id)(separator)(barcode) or (barcode)(separator)(subject_id), or with more components linked by separators
-    nonexact_match = [col for col in metadata.columns if example_row.loc[example_row.index[0], col].contains(id_mismatch)]
+    nonexact_match = [col for col in metadata.columns if example_row.loc[example_row.index[0], col].find(id_mismatch) > -1]
     print(nonexact_match)
     for col in nonexact_match:
         # find the character before and after the example barcode in the metadata column
