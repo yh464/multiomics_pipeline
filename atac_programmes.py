@@ -944,7 +944,7 @@ def main(args):
             force = args.force, savedir = args.magma_out if args.magma else None, top = args.top)
 
     if args.scprinter:
-        run_scprinter(args.dataset, args.prefix, scprinter_outdir, n_components = args.scprinter_components, worker = args.worker,
+        run_scprinter(args.dataset, args.prefix, scprinter_outdir, worker = args.worker,
             cell_type = args.cell_type, embedding = args.embedding, time_key = args.time_key, seed = 19260817,
             force = args.force, savedir = args.magma_out if args.magma else None, top = args.top)
         
