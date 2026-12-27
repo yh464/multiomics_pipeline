@@ -729,7 +729,7 @@ def run_scprinter(dataset, prefix, outdir, worker = 0, cell_type = ['cell_type']
     sample_names = [
         f.split('/')[-1].replace('.tsv','').replace('.gz','').replace('.bgz','').replace('_fragments','').replace('_atac','')
         for f in files
-    ]
+    ] if len(files) > 1 else None
     log.log(f'Found {len(files)} fragment files for {dataset}/{prefix}', calling_file = 'run_scprinter')
     for f in files: log.log(f'    {f}', calling_file = 'run_scprinter')
     if len(files) == 0: files = glob.glob(f'{proj.project_root}/raw/{dataset}/{prefix}/*.tsv*')
