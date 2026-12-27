@@ -168,7 +168,8 @@ class project():
                         cell_id = f['obs'][f['obs'].attrs['_index']][0]
                     metadata_h5ad = test_file; id_mismatch = False
                 else:
-                    df = pd.read_table(test_file, nrows = 1, header = None, comment = '#')
+                    compression = 'gzip' if test_file.endswith('.bgz') else 'infer'
+                    df = pd.read_table(test_file, nrows = 1, header = None, comment = '#', compression = compression)
                     cell_id = df.iloc[0, 3] # chr, start, end, barcode, count
                     metadata_h5ad = f'{dirname}/{pdir}/{prefix}'.replace('fragments','peaks').replace('frags','peaks').replace('frag','peaks') + '.h5ad'
                     metadata_h5ad = metadata_h5ad if os.path.isfile(metadata_h5ad) else None
