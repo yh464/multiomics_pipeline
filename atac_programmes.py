@@ -728,7 +728,7 @@ def run_scprinter(dataset, prefix, outdir, worker = 0, cell_type = ['cell_type']
     files = [f for f in files if not f.endswith('.tbi')] # remove index files
     metadata = pd.read_table(f'{proj.project_root}/raw/{dataset}/{prefix}.metadata.txt', index_col = 0)
     test_row = pd.read_table(files[0], nrows = 1, header = None, comment = '#')
-    if test_row[3] not in metadata.index:
+    if test_row.iloc[0,3] not in metadata.index:
         log.error(f'Barcode in fragment file {files[0]} does not match metadata for {dataset}/{prefix}', calling_file = 'run_scprinter')
         raise RuntimeError()
 
