@@ -726,10 +726,12 @@ def run_scprinter(dataset, prefix, outdir, worker = 0, cell_type = ['cell_type']
     if os.path.isdir(f'{proj.project_root}/raw/{dataset}/{prefix}'):
         files += glob.glob(f'{proj.project_root}/raw/{dataset}/{prefix}/*.tsv*')
     files = [f for f in files if not f.endswith('.tbi')] # remove index files
-    sample_names = [
-        f.split('/')[-1].replace('.tsv','').replace('.gz','').replace('.bgz','').replace('_fragments','').replace('_atac','')
-        for f in files
-    ] if len(files) > 1 else None
+    metadata = pd.read_table(f'{proj.project_root}/raw/{dataset}/{prefix}.metadata.txt', index_col = 0)
+    test_row = pd.read_table(files[0], nrows = 1, header = None, comment = '#')
+    if test_row[3] not in metadata.index:
+        log.error(f'Barcode in fragment file {files[0]} does not match metadata for {dataset}/{prefix}', calling_file = 'run_scprinter')
+        raise RuntimeError()
+
     log.log(f'Found {len(files)} fragment files for {dataset}/{prefix}', calling_file = 'run_scprinter')
     for f in files: log.log(f'    {f}', calling_file = 'run_scprinter')
     if len(files) == 0: files = glob.glob(f'{proj.project_root}/raw/{dataset}/{prefix}/*.tsv*')
@@ -755,21 +757,24 @@ def run_scprinter(dataset, prefix, outdir, worker = 0, cell_type = ['cell_type']
     if not os.path.isfile(printer_file) or not os.path.isfile(peaks_file) or not os.path.isfile(cv_file) or not os.path.isfile(cv_matrix) or force:
         if gpu: log.error('Preprocessing should be run on CPU, please specify worker = -1', calling_file = 'run_scprinter')
 
+        log.log(f'Creating the scPrinter object at {printer_file}', calling_file = 'run_scprinter')
         if not os.path.isfile(printer_file) or force:
             printer = scp.pp.import_fragments(
-                files, barcodes = [None]*len(files), sample_names = sample_names,
+                files, barcodes = [None]*len(files),
                 savename = printer_file,
                 genome = scp.genome.hg38,
                 low_memory = False # TO CHECK
             )
         else: printer = scp.load_printer(printer_file, genome = scp.genome.hg38)
 
+        log.log(f'Calling peaks for seq2PRINT {dataset}/{out_prefix}', calling_file = 'run_scprinter')
         if not os.path.isfile(peaks_file) or force:
             scp.pp.call_peaks(printer = printer, frag_file = files, cell_grouping = [None], group_names = ['all'], 
                 preset = 'seq2PRINT', n_jobs = n_cpu, overwrite = not force)
             cleaned_peaks = pd.DataFrame(printer.uns["peak_calling"]['all_cleaned'][:])
             cleaned_peaks.to_csv(peaks_file, sep = '\t', index = False, header = False)
 
+        log.log(f'Calling peaks for chromVAR {dataset}/{out_prefix}', calling_file = 'run_scprinter')
         if not os.path.isfile(cv_file) or not os.path.isfile(peaks_filtered) or not os.path.isfile(cv_matrix) or force:
             scp.pp.call_peaks(printer = printer, frag_file = files, cell_grouping = [None], group_names = ['chromvar_all'], 
                 preset = 'chromvar', n_jobs = n_cpu, overwrite = not force)
@@ -820,7 +825,6 @@ def run_scprinter(dataset, prefix, outdir, worker = 0, cell_type = ['cell_type']
             return
 
         cv_adata = sc.read(cv_matrix)
-
         scp.chromvar.sample_bg_peaks(cv_adata, genome=scp.genome.hg38, method='chromvar', niterations=250)
         motif = scp.motifs.FigR_Human_Motifs(scp.genome.hg38,
             bg=list(cv_adata.uns['bg_freq']),
@@ -839,8 +843,10 @@ def run_scprinter(dataset, prefix, outdir, worker = 0, cell_type = ['cell_type']
     os.makedirs(seq2print_outdir, exist_ok=True)
     os.makedirs(tmpdir, exist_ok=True)
     import json
+    log.log(f'Temporary directory for seq2PRINT: {tmpdir}', calling_file = 'run_scprinter')
 
     # first run on all cells
+    log.log(f'Configuring seq2PRINT for all cells, fold {worker -1}', calling_file = 'run_scprinter')
     model_config = scp.tl_seq_model_config(printer, region_path = peaks_file,
         cell_grouping = printer.obs_names,
         group_names = ['all'],
@@ -873,7 +879,7 @@ def run_scprinter(dataset, prefix, outdir, worker = 0, cell_type = ['cell_type']
     #     temp_dir = tmpdir, model_dir = seq2print_outdir, data_dir = outdir, gpus = cuda_visible_devices, verbose = True, launch = True)
 
     # then fine tune with cell type labels
-    metadata = pd.read_table(f'{proj.project_root}/raw/{dataset}/{prefix}.metadata.txt', index_col = 0)
+    log.log(f'Configuring seq2PRINT LoRA fine-tuning based on {cell_type[0]}', calling_file = 'run_scprinter')
     grouping = metadata.loc[:, [cell_type[0]]].copy().reset_index(names = 'barcode').rename(columns = {cell_type[0]: 'group'})
     cell_grouping, group_names = scp.utils.df2cell_grouping(printer, grouping)
     embedding_df = metadata.loc[:,metadata.columns.str.contains(embedding[0])].copy()
@@ -896,7 +902,7 @@ def run_scprinter(dataset, prefix, outdir, worker = 0, cell_type = ['cell_type']
 
     fine_tuned_model_path = f'{seq2print_outdir}/{lora_config["savename"]}-lora.pt'
     if not os.path.isfile(fine_tuned_model_path) or force:
-        log.log(f'Fine-tuning seq2PRINT on GPU for {dataset}/{out_prefix} fold {worker - 1}', calling_file = 'run_scprinter')
+        log.log(f'Configuring seq2PRINT LoRA fine-tuning for {dataset}/{out_prefix}, fold {worker - 1}', calling_file = 'run_scprinter')
         cmd = ['seq2print_train',
             '--config', f'{seq2print_outdir}/{out_prefix}.lora_config.fold{worker - 1}.json',
             '--temp_dir', tmpdir,
@@ -918,6 +924,7 @@ def run_scprinter(dataset, prefix, outdir, worker = 0, cell_type = ['cell_type']
         log.log('All folds completed for seq2PRINT, combining results', calling_file = 'run_scprinter')
 
     # combine into a transcription factor binding score adata
+    log.log(f'Estimating TF binding scores for {dataset}/{out_prefix} using seq2PRINT', calling_file = 'run_scprinter')
     tfbs_file = f'{outdir}/{out_prefix}.scprinter.tfbs.h5ad'
     if not os.path.isfile(tfbs_file) or force:
         adata_tfbs = scp.tl.seq_tfbs_seq2print(
