@@ -911,7 +911,7 @@ def _scprinter_import_data(path, barcodes, genome, savename, sample_names = None
     if all([f'insertion_{chrom}' in data.obsm.keys() for chrom in chrom_names]) and not force:
         log.log(f'Found existing insertion matrices for {savename}, skipping fragments to insertions conversion', calling_file = 'run_scprinter')
         data.close()
-        return
+        return scp.load_printer(savename, genome = genome)
     chrom_lengths = refs["reference_seq_length"].to_numpy()
 
     chrom_ends = np.cumsum(chrom_lengths, dtype=np.int64)
@@ -941,7 +941,6 @@ def _scprinter_import_data(path, barcodes, genome, savename, sample_names = None
         gc.collect()
     data.close()
     return scp.load_printer(savename, genome = genome)
-
 
 def run_scprinter(dataset, prefix, outdir, worker = 0, cell_type = ['cell_type'], embedding = ['X_umap'], seed = 19260817, force = False, savedir = None, **kwargs):
     # region: check input files and environment
@@ -993,22 +992,14 @@ def run_scprinter(dataset, prefix, outdir, worker = 0, cell_type = ['cell_type']
 
         log.log(f'Creating the scPrinter object at {printer_file}', calling_file = 'run_scprinter')
         # replacing the original scPrinter import_fragments which is very slow
-        if not os.path.isfile(printer_file) or force:
-            # printer = scp.pp.import_fragments(
-            #     files, barcodes = [None]*len(files),
-            #     savename = printer_file,
-            #     genome = scp.genome.hg38,
-            # )
-            printer = _scprinter_import_data(
-                path = files,
-                barcodes = [None]*len(files),
-                genome = scp.genome.hg38,
-                savename = printer_file,
-                sample_names = [None] * len(files),
-                force = force,
-            )
-
-        else: printer = scp.load_printer(printer_file, genome = scp.genome.hg38)
+        printer = _scprinter_import_data(
+            path = files,
+            barcodes = [None]*len(files),
+            genome = scp.genome.hg38,
+            savename = printer_file,
+            sample_names = [None] * len(files),
+            force = force,
+        )
 
         log.log(f'Calling peaks for seq2PRINT {dataset}/{out_prefix}', calling_file = 'run_scprinter')
         if not os.path.isfile(peaks_file) or force:
