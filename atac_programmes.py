@@ -965,6 +965,10 @@ def _scprinter_import_data(path, barcodes, genome, savename, sample_names = None
         # writing using the snap rust backend is very slow, writing directly to h5py backend
         del matrices
         gc.collect()
+    if 'genome' not in data['uns'].keys():
+        ds = data['uns'].create_dataset('genome', data = genome.name.encode('utf-8'), dtype = h5py.string_dtype(encoding='utf-8'))
+        ds.attrs['encoding-type'] = 'string'
+        ds.attrs['encoding-version'] = '0.2.0'
     data.close()
     return scp.load_printer(savename, genome = genome)
 
