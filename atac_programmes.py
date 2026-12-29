@@ -997,7 +997,7 @@ def run_scprinter(dataset, prefix, outdir, worker = 0, cell_type = ['cell_type']
             barcodes = [None]*len(files),
             genome = scp.genome.hg38,
             savename = printer_file,
-            sample_names = [None] * len(files),
+            sample_names = None,
             force = force,
         )
 
