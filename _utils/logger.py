@@ -63,6 +63,15 @@ class logger():
         raise RuntimeError(msg)
     def info(self, msg, calling_file = None): self.log(msg, info = True, calling_file = calling_file)
 
+    def tqdm(self, calling_file = None, **kwargs):
+        from tqdm import tqdm
+        desc = '' if 'desc' not in kwargs else kwargs['desc']
+        now = datetime.datetime.now().isoformat(sep = ' ')
+        if calling_file is None: calling_file = self.calling_file
+        new_desc = f'[ {now} | {calling_file} ] {desc}'
+        kwargs['desc'] = new_desc
+        return tqdm(**kwargs)
+
     def system(self, cmd, calling_file = None):
         out = os.system(cmd)
         self.log(cmd, calling_file = calling_file)

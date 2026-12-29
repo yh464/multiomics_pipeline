@@ -159,7 +159,8 @@ def greatpy_enrichment_batch(peak_dict, species = 'hg38', go_df = None):
     args_list = [(name, peak_set, regdom_df, size_df, go_df) for name, peak_set in peak_dict.items()]
 
     with Pool(processes = min(len(peak_dict), n_cpu)) as pool:
-        results = list(tqdm(pool.imap(_greatpy_enrichment_single_set, args_list), total = len(peak_dict), desc = 'Running GREAT enrichment'))
+        results = list(log.tqdm(pool.imap(_greatpy_enrichment_single_set, args_list), 
+            total = len(peak_dict), desc = 'Running GREAT enrichment', calling_file = 'greatpy_enrichment'))
 
     results = pd.concat(results, ignore_index = True)
     return results
@@ -351,7 +352,7 @@ def _generate_cistopic_bin_topics(dataset, prefix, outdir, n_components = range(
         imputed_acc_obj = impute_accessibility(cistopic_obj, selected_cells = None, selected_regions = hvp, scale_factor = 1e6)
         
         log.log(f'Found {len(hvp)} highly variable peaks for {dataset}/{prefix}', calling_file = 'run_cistopic')
-        for ct in tqdm(cell_type, desc = f'Identifying DARs for {dataset}/{prefix}'):
+        for ct in log.tqdm(cell_type, desc = f'Identifying DARs for {dataset}/{prefix}', calling_file = 'run_cistopic'):
             if os.path.isfile(f'{outdir}/{prefix}.cistopic.dar.{ct}.pkl') and not force: continue
             log.log(f'Identifying DARs for {ct} in {dataset}/{prefix}', calling_file = 'run_cistopic')
             os.environ['RAY_memory_usage_threshold'] = '0.97'
@@ -442,7 +443,8 @@ def _run_cistarget_ctx(dataset, prefix, outdir, cell_type, binarised_topics_pr, 
         annotation_version = annot_version, annotation_to_use = annotation_to_use, motif_similarity_fdr = motif_similarity_fdr,
         orthologous_identity_threshold = orthologous_identity_threshold, motifs_to_use = motifs_to_use)
 
-    for topic, peaks in tqdm(binarised_topics_pr.items(), desc = f'Running pycisTarget for {dataset}/{prefix} topics', total = len(binarised_topics_pr)):
+    for topic, peaks in log.tqdm(binarised_topics_pr.items(), desc = f'Running pycisTarget for {dataset}/{prefix} topics',
+        total = len(binarised_topics_pr), calling_file = 'run_cistopic'):
         if topic in topics_completed: continue
         try:
             ctx_obj = cisTarget(region_set = peaks, name = topic, **metadata)
@@ -452,7 +454,7 @@ def _run_cistarget_ctx(dataset, prefix, outdir, cell_type, binarised_topics_pr, 
             log.warn(f'Topic {topic} only has {len(peaks)} peaks, pycistarget failed')
 
     log.log(f'Running pycisTarget for {dataset}/{prefix} using {len(dar_pr)} DARs across {cell_type}', calling_file = 'run_cistopic')
-    for ct, peaks in tqdm(dar_pr.items(), desc = f'Running pycisTarget for {dataset}/{prefix} DARs', total = len(dar_pr)):
+    for ct, peaks in log.tqdm(dar_pr.items(), desc = f'Running pycisTarget for {dataset}/{prefix} DARs', total = len(dar_pr), calling_file = 'run_cistopic'):
         if ct in dar_completed: continue
         try:
             ctx_obj = cisTarget(region_set = peaks, name = ct, **metadata)
@@ -509,7 +511,8 @@ def _run_cistarget_dem(dataset, prefix, outdir, cell_type, binarised_topics_pr, 
         path_to_motif_annotations = motif_annot_path, annotation_version = annot_version, annotation_to_use = annotation_to_use,
         motif_similarity_fdr = motif_similarity_fdr, orthologous_identity_threshold = orthologous_identity_threshold, motifs_to_use = motifs_to_use)
 
-    for topic, peaks in tqdm(binarised_topics_pr.items(), desc = f'Running pycisTarget DEM for {dataset}/{prefix} topics', total = len(binarised_topics_pr)):
+    for topic, peaks in log.tqdm(binarised_topics_pr.items(), desc = f'Running pycisTarget DEM for {dataset}/{prefix} topics',
+        total = len(binarised_topics_pr), calling_file = 'run_cistopic'):
         if topic in topics_completed: continue
         try:
             # remove foreground from background
@@ -524,7 +527,7 @@ def _run_cistarget_dem(dataset, prefix, outdir, cell_type, binarised_topics_pr, 
             log.warn(f'Topic {topic} only has {len(peaks)} peaks, pycistarget DEM failed')
 
     log.log(f'Running pycisTarget DEM for {dataset}/{prefix} using {len(dar_pr)} DARs across {cell_type}', calling_file = 'run_cistopic')
-    for ct, peaks in tqdm(dar_pr.items(), desc = f'Running pycisTarget DEM for {dataset}/{prefix} DARs', total = len(dar_pr)):
+    for ct, peaks in log.tqdm(dar_pr.items(), desc = f'Running pycisTarget DEM for {dataset}/{prefix} DARs', total = len(dar_pr), calling_file = 'run_cistopic'):
         if ct in dar_completed: continue
         try:
             # remove foreground from background
@@ -896,7 +899,7 @@ def _scprinter_import_data(path, barcodes, genome, savename, sample_names = None
             results = []
             with ProcessPoolExecutor(max_workers = n_cpu, mp_context = ctx) as pool:
                 futures = [pool.submit(_scprinter_import_single_file, task) for task in tasks]
-                for future in tqdm(as_completed(futures), total = len(futures), desc = 'Importing fragment files'):
+                for future in log.tqdm(as_completed(futures), total = len(futures), desc = 'Importing fragment files', calling_file = 'run_scprinter'):
                     results.append(future.result())
             
             # combine into one file
@@ -938,7 +941,8 @@ def _scprinter_import_data(path, barcodes, genome, savename, sample_names = None
         tasks.append((savename, batch_id, row_start, row_end, chrom_names, chrom_starts, chrom_ends, tmpdir))
     ctx = mp.get_context('spawn')
     with ctx.Pool(processes = min(n_cpu, len(tasks))) as pool:
-        for _ in tqdm(pool.imap_unordered(_scprinter_frag2insertions, tasks), total = len(tasks), desc = 'Converting fragments to insertions'):
+        for _ in log.tqdm(pool.imap_unordered(_scprinter_frag2insertions, tasks), total = len(tasks), 
+            desc = 'Converting fragments to insertions', calling_file = 'run_scprinter'):
             pass
 
     # collect temp files and write to the same dataset
@@ -948,7 +952,7 @@ def _scprinter_import_data(path, barcodes, genome, savename, sample_names = None
             log.log(f'Found existing insertion matrix for {chrom} in {savename}, skipping', calling_file = 'run_scprinter')
             continue
         matrices = []
-        for batch_id in tqdm(range(len(tasks)), desc = f'Combining batches for {chrom}'):
+        for batch_id in log.tqdm(range(len(tasks)), desc = f'Combining batches for {chrom}', calling_file = 'run_scprinter'):
             matrices.append(sparse.load_npz(f'{tmpdir}/{chrom}_batch_{batch_id:06d}.npz'))
         matrices = sparse.vstack(matrices, format = 'csr').tocsc()
         g = data['obsm'].create_group(f'insertion_{chrom}')
