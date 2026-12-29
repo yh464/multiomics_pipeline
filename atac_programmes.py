@@ -763,7 +763,6 @@ def _scprinter_import_single_file(args):
 def _scprinter_frag2insertions(args):
     (path, batch_id, row_start, row_end, chrom_names, chrom_starts, chrom_ends, output_dir) = args
     if all([os.path.isfile(f'{output_dir}/{chrom}_batch_{batch_id:06d}.npz') for chrom in chrom_names]):
-        log.log(f'Batch {batch_id} already processed, skipping', calling_file = 'run_scprinter')
         return batch_id
 
     import snapatac2 as snap
@@ -861,7 +860,7 @@ def _scprinter_frag2insertions(args):
 
 def _scprinter_import_data(path, barcodes, genome, savename, sample_names = None, force = False, **kwargs):
     import snapatac2 as snap
-    import hdf5plugin # required to read h5ad files for scprinter
+    from scipy import sparse
     import scprinter as scp
     import multiprocessing as mp
     from concurrent.futures import ProcessPoolExecutor, as_completed
@@ -948,8 +947,8 @@ def _scprinter_import_data(path, barcodes, genome, savename, sample_names = None
     for chrom in tqdm(chrom_names, desc = 'Combining insertion matrices by chromosome'):
         matrices = []
         for batch_id in range(len(tasks)):
-            matrices.append(snap.read_npz(f'{tmpdir}/{chrom}_batch_{batch_id:06d}.npz'))
-        data.obsm[f'insertion_{chrom}'] = snap.vstack(matrices, format = 'csr').tocsc()
+            matrices.append(sparse.load_npz(f'{tmpdir}/{chrom}_batch_{batch_id:06d}.npz'))
+        data.obsm[f'insertion_{chrom}'] = sparse.vstack(matrices, format = 'csr').tocsc()
         del matrices
         gc.collect()
     data.close()
