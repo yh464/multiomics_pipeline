@@ -95,7 +95,7 @@ def _greatpy_enrichment_single_set(args):
     if len(overlap) == 0: 
         log.warn(f'Input test set {name} does not overlap with any regulatory domains of the genome')
         return blank
-    overlap_genes = overlap_df['gene'].drop_duplicates().dropna().tolist() # same as "asso" variable in greatpy
+    overlap_genes = overlap_df['gene'].drop_duplicates().dropna().tolist() # same as 'asso' variable in greatpy
 
     # reduce the regulatory domain universe
     ann_red = go_df.loc[go_df['symbol'].isin(overlap_genes), :].copy()
@@ -750,8 +750,8 @@ def _scprinter_import_single_file(args):
         )
 
     n_cells = len(data.obs_names)
-    data.obs["frag_path"] = [str(path)] * n_cells
-    data.obs["frag_sample_name"] = [sample_name] * n_cells
+    data.obs['frag_path'] = [str(path)] * n_cells
+    data.obs['frag_sample_name'] = [sample_name] * n_cells
     data.obs['plus_shift'] = [plus_shift] * n_cells
     data.obs['minus_shift'] = [minus_shift] * n_cells
     if not data.obs.__contains__('tsse') or force: # data.obs.columns does not work for snap objects, use __contains__ instead
@@ -767,45 +767,58 @@ def _scprinter_frag2insertions(args):
         return batch_id
 
     import snapatac2 as snap
+    import h5py, hdf5plugin # required to read h5ad files for scprinter
     from scipy.sparse import csr_array, save_npz
 
-    data = snap.read(path, backed = 'r')
+    # data = snap.read(path, backed = 'r')
+    data = h5py.File(path, 'r')
+    n_cells = row_end - row_start
+    log.log(f'Converting fragments to insertions. Batch {batch_id} with {n_cells} cells', calling_file = 'run_scprinter')
+
     try:
-        if "fragment_paired" in data.obsm:
-            x = data.obsm["fragment_paired"]
+        if 'fragment_paired' in data['obsm'].keys():
+            x = data['obsm']['fragment_paired']
             paired = True
 
-        elif "fragment_single" in data.obsm:
-            x = data.obsm["fragment_single"]
+        elif 'fragment_single' in data['obsm'].keys():
+            x = data['obsm']['fragment_single']
             paired = False
 
         else:
-            raise ValueError("No fragment matrix found")
+            raise ValueError('No fragment matrix found')
 
-        xb = x[row_start:row_end]
-        n_cells = row_end - row_start
-        assert data.obs.iloc[row_start:row_end, :].loc[:, 'plus_shift'].nunique() == 1, "plus_shift should be the same for all cells in the batch"
-        assert data.obs.iloc[row_start:row_end, :].loc[:, 'minus_shift'].nunique() == 1, "minus_shift should be the same for all cells in the batch"
-        plus_shift = data.obs.iloc[row_start:row_end, :].loc[:, 'plus_shift'].unique()[0]
-        minus_shift = data.obs.iloc[row_start:row_end, :].loc[:, 'minus_shift'].unique()[0]
+        xb_indptr = x['indptr'][row_start:row_end + 1].astype(np.int64, copy=False)
+        xb_indices = x['indices'][xb_indptr[0]:xb_indptr[-1]].astype(np.int64, copy=False)
+        xb_values = x['data'][xb_indptr[0]:xb_indptr[-1]].astype(np.int64, copy=False)
+
+        xb_indptr -= int(xb_indptr[0]) # make indptr start from 0
+        xb_indices = x['indices'][xb_indptr[0]:xb_indptr[-1]].astype(np.int64, copy=False)
+        xb_values = x['data'][xb_indptr[0]:xb_indptr[-1]].astype(np.int64, copy=False)
+
+        plus_shift = data['obs']['plus_shift'][row_start:row_end]
+        minus_shift = data['obs']['minus_shift'][row_start:row_end]
+        assert np.all(plus_shift == plus_shift[0]), 'plus_shift should be the same for all cells in the batch'
+        assert np.all(minus_shift == minus_shift[0]), 'minus_shift should be the same for all cells in the batch'
+        plus_shift = plus_shift[0]
+        minus_shift = minus_shift[0]
         extra_plus_shift = 4 - plus_shift
         extra_minus_shift = -5 - minus_shift
 
         if paired:
-            left = xb.indices.astype(np.int64, copy=False) + extra_plus_shift
-            right = xb.indices.astype(np.int64, copy=False) + xb.data.astype(np.int64, copy=False) + extra_minus_shift
+            left = xb_indices.astype(np.int64, copy=False) + extra_plus_shift
+            right = xb_indices.astype(np.int64, copy=False) + xb_values.astype(np.int64, copy=False) + extra_minus_shift
 
             positions = np.empty(len(left) * 2, dtype=np.int64)
             positions[0::2] = left
             positions[1::2] = right
+            indptr = xb_indptr.astype(np.int64) * 2
 
-            indptr = xb.indptr.astype(np.int64) * 2
         else:
-            positions = xb.indices.astype(np.int64, copy=True)
-            mask = xb.data > 0
+            positions = xb_indices.astype(np.int64, copy=True)
+            mask = xb_values > 0
             positions[mask] += extra_plus_shift
             positions[~mask] += 1 + extra_minus_shift
-            indptr = xb.indptr
+            indptr = xb_indptr
 
         row_ids = np.repeat(
             np.arange(n_cells, dtype=np.int32),
@@ -841,7 +854,7 @@ def _scprinter_frag2insertions(args):
 
             matrix.sum_duplicates()
             save_npz(f'{output_dir}/{chrom}_batch_{batch_id:06d}.npz', matrix)
-
+            log.info(f'Saved insertion matrix for batch {batch_id}/{chrom}')
             del matrix, keep, local_positions, local_rows
 
         return batch_id
@@ -897,10 +910,10 @@ def _scprinter_import_data(path, barcodes, genome, savename, sample_names = None
             data.obs_names = dataset.obs_names[:] if sample_names is None else [
                 f'{sample}_{cell}' for sample, cell in zip(dataset.obs['frag_sample_name'], dataset.obs_names)]
             for key in dataset.adatas.obsm.keys():
-                if key.startswith("fragment_"):
+                if key.startswith('fragment_'):
                     data.obsm[key] = dataset.adatas.obsm[key]
 
-            data.uns["reference_sequences"] = dataset.uns["reference_sequences"]
+            data.uns['reference_sequences'] = dataset.uns['reference_sequences']
             dataset.close(); data.close()
     else:
         _scprinter_import_single_file((path[0], barcodes[0], genome, savename, sample_names[0], force, kwargs))
@@ -909,12 +922,12 @@ def _scprinter_import_data(path, barcodes, genome, savename, sample_names = None
     log.log(f'Converting fragments to insertions for {savename}', calling_file = 'run_scprinter')
     data = snap.read(savename, backed = 'r')
     refs = data.uns['reference_sequences']
-    chrom_names = refs["reference_seq_name"].to_numpy()
+    chrom_names = refs['reference_seq_name'].to_numpy()
     if all([f'insertion_{chrom}' in data.obsm.keys() for chrom in chrom_names]) and not force:
         log.log(f'Found existing insertion matrices for {savename}, skipping fragments to insertions conversion', calling_file = 'run_scprinter')
         data.close()
         return scp.load_printer(savename, genome = genome)
-    chrom_lengths = refs["reference_seq_length"].to_numpy()
+    chrom_lengths = refs['reference_seq_length'].to_numpy()
 
     chrom_ends = np.cumsum(chrom_lengths, dtype=np.int64)
     chrom_starts = np.concatenate(([0], chrom_ends[:-1]))
@@ -1007,14 +1020,14 @@ def run_scprinter(dataset, prefix, outdir, worker = 0, cell_type = ['cell_type']
         if not os.path.isfile(peaks_file) or force:
             scp.pp.call_peaks(printer = printer, frag_file = files, cell_grouping = [None], group_names = ['all'], 
                 preset = 'seq2PRINT', n_jobs = n_cpu, overwrite = not force)
-            cleaned_peaks = pd.DataFrame(printer.uns["peak_calling"]['all_cleaned'][:])
+            cleaned_peaks = pd.DataFrame(printer.uns['peak_calling']['all_cleaned'][:])
             cleaned_peaks.to_csv(peaks_file, sep = '\t', index = False, header = False)
 
         log.log(f'Calling peaks for chromVAR {dataset}/{out_prefix}', calling_file = 'run_scprinter')
         if not os.path.isfile(cv_file) or not os.path.isfile(peaks_filtered) or not os.path.isfile(cv_matrix) or force:
             scp.pp.call_peaks(printer = printer, frag_file = files, cell_grouping = [None], group_names = ['chromvar_all'], 
                 preset = 'chromvar', n_jobs = n_cpu, overwrite = not force)
-            cleaned_peaks = pd.DataFrame(printer.uns["peak_calling"]['chromvar_all_cleaned'][:])
+            cleaned_peaks = pd.DataFrame(printer.uns['peak_calling']['chromvar_all_cleaned'][:])
             cleaned_peaks.to_csv(cv_file, sep = '\t', index = False, header = False)
             cv_adata = scp.pp.make_peak_matrix(printer, regions = cv_file)
             # filter out peaks with zero counts across all cells
@@ -1093,7 +1106,7 @@ def run_scprinter(dataset, prefix, outdir, worker = 0, cell_type = ['cell_type']
         config_save_path = f'{seq2print_outdir}/{out_prefix}.config.fold{worker - 1}.json'
         )
 
-    pretrained_model_path = f'{seq2print_outdir}/{model_config["savename"]}-pretrained.pt'
+    pretrained_model_path = f'{seq2print_outdir}/{model_config['savename']}-pretrained.pt'
     if not os.path.isfile(pretrained_model_path) or force:
         log.log(f'Running seq2PRINT on GPU for {dataset}/{out_prefix} fold {worker - 1}', calling_file = 'run_scprinter')
         cmd = ['seq2print_train',
@@ -1136,7 +1149,7 @@ def run_scprinter(dataset, prefix, outdir, worker = 0, cell_type = ['cell_type']
         config_save_path = f'{seq2print_outdir}/{out_prefix}.lora_config.fold{worker - 1}.json'
     )
 
-    fine_tuned_model_path = f'{seq2print_outdir}/{lora_config["savename"]}-lora.pt'
+    fine_tuned_model_path = f'{seq2print_outdir}/{lora_config['savename']}-lora.pt'
     if not os.path.isfile(fine_tuned_model_path) or force:
         log.log(f'Configuring seq2PRINT LoRA fine-tuning for {dataset}/{out_prefix}, fold {worker - 1}', calling_file = 'run_scprinter')
         cmd = ['seq2print_train',
