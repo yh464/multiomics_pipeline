@@ -944,11 +944,11 @@ def _scprinter_import_data(path, barcodes, genome, savename, sample_names = None
 
     # collect temp files and write to the same dataset
     data = snap.read(savename, backed = 'r+')
-    for chrom in tqdm(chrom_names, desc = 'Combining insertion matrices by chromosome'):
+    for chrom in chrom_names:
         matrices = []
-        for batch_id in range(len(tasks)):
+        for batch_id in tqdm(range(len(tasks)), desc = f'Combining batches for {chrom}'):
             matrices.append(sparse.load_npz(f'{tmpdir}/{chrom}_batch_{batch_id:06d}.npz'))
-        data.obsm[f'insertion_{chrom}'] = sparse.vstack(matrices, format = 'csr').tocsc()
+        data.obsm[f'insertion_{chrom}'] = sparse.csc_matrix(sparse.vstack(matrices, format = 'csr').tocsc())
         del matrices
         gc.collect()
     data.close()
