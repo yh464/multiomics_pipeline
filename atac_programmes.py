@@ -721,11 +721,243 @@ def run_scopen(dataset, prefix, outdir, n_components = range(25, 501, 25), n_pea
 # endregion
 
 # region: scPrinter pipeline
+def _scprinter_import_single_file(args):
+    (
+        path,
+        barcode,
+        genome,
+        output_path,
+        sample_name,
+        force,
+        snap_kwargs,
+    ) = args
+
+    import snapatac2 as snap
+    from scprinter.shift_detection import detect_shift
+
+    plus_shift, minus_shift = detect_shift(path, genome = genome)
+    log.log(f'Detected plus_shift = {plus_shift}, minus_shift = {minus_shift} for {path}', calling_file = 'run_scprinter')
+    try:
+        if force: raise RuntimeError()
+        data = snap.read(output_path)
+    except:
+        data = snap.pp.import_fragments(
+            path,
+            file=output_path,
+            whitelist=barcode,
+            chrom_sizes=genome.chrom_sizes,
+            **snap_kwargs,
+        )
+
+    n_cells = len(data.obs_names)
+    data.obs["frag_path"] = [str(path)] * n_cells
+    data.obs["frag_sample_name"] = [sample_name] * n_cells
+    data.obs['plus_shift'] = [plus_shift] * n_cells
+    data.obs['minus_shift'] = [minus_shift] * n_cells
+    if 'tsse' not in data.obs.columns or force:
+        snap.metrics.tsse(data, genome.fetch_gff())
+    data.close()
+    return output_path
+
+def _scprinter_frag2insertions(args):
+    (path, batch_id, row_start, row_end, chrom_names, chrom_starts, chrom_ends, output_dir) = args
+    if all([os.path.isfile(f'{output_dir}/{chrom}_batch_{batch_id:06d}.npz') for chrom in chrom_names]):
+        log.log(f'Batch {batch_id} already processed, skipping', calling_file = 'run_scprinter')
+        return batch_id
+
+    import snapatac2 as snap
+    from scipy.sparse import csr_array, save_npz
+
+    data = snap.read(path, backed = 'r')
+    try:
+        if "fragment_paired" in data.obsm:
+            x = data.obsm["fragment_paired"]
+            paired = True
+
+        elif "fragment_single" in data.obsm:
+            x = data.obsm["fragment_single"]
+            paired = False
+
+        else:
+            raise ValueError("No fragment matrix found")
+
+        xb = x[row_start:row_end]
+        n_cells = row_end - row_start
+        assert data.obs.iloc[row_start:row_end, :].loc[:, 'plus_shift'].nunique() == 1, "plus_shift should be the same for all cells in the batch"
+        assert data.obs.iloc[row_start:row_end, :].loc[:, 'minus_shift'].nunique() == 1, "minus_shift should be the same for all cells in the batch"
+        plus_shift = data.obs.iloc[row_start:row_end, :].loc[:, 'plus_shift'].unique()[0]
+        minus_shift = data.obs.iloc[row_start:row_end, :].loc[:, 'minus_shift'].unique()[0]
+        extra_plus_shift = 4 - plus_shift
+        extra_minus_shift = -5 - minus_shift
+
+        if paired:
+            left = xb.indices.astype(np.int64, copy=False) + extra_plus_shift
+            right = xb.indices.astype(np.int64, copy=False) + xb.data.astype(np.int64, copy=False) + extra_minus_shift
+
+            positions = np.empty(len(left) * 2, dtype=np.int64)
+            positions[0::2] = left
+            positions[1::2] = right
+
+            indptr = xb.indptr.astype(np.int64) * 2
+        else:
+            positions = xb.indices.astype(np.int64, copy=True)
+            mask = xb.data > 0
+            positions[mask] += extra_plus_shift
+            positions[~mask] += 1 + extra_minus_shift
+            indptr = xb.indptr
+
+        row_ids = np.repeat(
+            np.arange(n_cells, dtype=np.int32),
+            np.diff(indptr),
+        )
+
+        for chrom, chrom_start, chrom_end in zip(
+            chrom_names,
+            chrom_starts,
+            chrom_ends,
+        ):
+            chrom_length = int(chrom_end - chrom_start)
+
+            keep = (
+                (positions >= chrom_start)
+                & (positions < chrom_end)
+            )
+
+            local_positions = positions[keep] - chrom_start
+            local_rows = row_ids[keep]
+
+            matrix = csr_array(
+                (
+                    np.ones(
+                        len(local_positions),
+                        dtype=np.int8,
+                    ),
+                    (local_rows, local_positions),
+                ),
+                shape=(n_cells, chrom_length),
+                dtype=np.int8,
+            )
+
+            matrix.sum_duplicates()
+            save_npz(f'{output_dir}/{chrom}_batch_{batch_id:06d}.npz', matrix)
+
+            del matrix, keep, local_positions, local_rows
+
+        return batch_id
+
+    finally: data.close()
+
+def _scprinter_import_data(path, barcodes, genome, savename, sample_names = None, force = False, **kwargs):
+    import snapatac2 as snap
+    import hdf5plugin # required to read h5ad files for scprinter
+    import scprinter as scp
+    import multiprocessing as mp
+    from concurrent.futures import ProcessPoolExecutor, as_completed
+    
+    if len(path) != len(barcodes):
+        log.error(f'Number of fragment files ({len(path)}) does not match number of barcode files ({len(barcodes)})', calling_file = 'run_scprinter')
+        raise RuntimeError()
+    if sample_names is None: sample_names = [''] * len(path)
+    if len(sample_names) != len(path):
+        log.error(f'Number of sample names ({len(sample_names)}) does not match number of fragment files ({len(path)})', calling_file = 'run_scprinter')
+        raise RuntimeError()
+
+    outdir = os.path.dirname(savename)
+    os.makedirs(outdir, exist_ok = True)
+    tmpdir = f'{outdir}/temp'
+    os.makedirs(tmpdir, exist_ok = True)
+
+    if len(path) > 1:
+        # try loading the entire combined dataset if present
+        try:
+            if force: raise RuntimeError()
+            data = snap.read(savename)
+            log.log(f'Found existing combined dataset {savename}, skipping import', calling_file = 'run_scprinter')
+            data.close()
+        except:
+            # run in parallel, writing to temporary files and merging later
+            log.log(f'Importing {len(path)} fragment files in parallel using {n_cpu} CPUs', calling_file = 'run_scprinter')
+            tasks = []
+            for file, barcode, sample_name in zip(path, barcodes, sample_names):
+                prefix = os.path.basename(file).replace('.tsv.gz','').replace('.tsv','')
+                output_path = f'{tmpdir}/{prefix}.fragments.h5ad'
+                tasks.append((file, barcode, genome, output_path, sample_name, force, kwargs))
+            ctx = mp.get_context('spawn')
+            results = []
+            with ProcessPoolExecutor(max_workers = n_cpu, mp_context = ctx) as pool:
+                futures = [pool.submit(_scprinter_import_single_file, task) for task in tasks]
+                for future in tqdm(as_completed(futures), total = len(futures), desc = 'Importing fragment files'):
+                    results.append(future.result())
+            
+            # combine into one file
+            dataset = snap.AnnDataSet(adatas = results, filename = f'{tmpdir}/combined.fragments.h5ad')
+            data = snap.AnnData(filename = savename)
+            data.obs = dataset.obs[:]
+            data.obs_names = dataset.obs_names[:] if sample_names is None else [
+                f'{sample}_{cell}' for sample, cell in zip(dataset.obs['frag_sample_name'], dataset.obs_names)]
+            for key in dataset.adatas.obsm.keys():
+                if key.startswith("fragment_"):
+                    data.obsm[key] = dataset.adatas.obsm[key]
+
+            data.uns["reference_sequences"] = dataset.uns["reference_sequences"]
+            dataset.close(); data.close()
+    else:
+        _scprinter_import_single_file((path[0], barcodes[0], genome, savename, sample_names[0], force, kwargs))
+
+    # change the original frags_to_insertions bit
+    data = snap.read(savename, backed = 'r')
+    refs = data.uns['reference_sequences']
+    chrom_names = refs["reference_seq_name"].to_numpy()
+    if all([f'insertion_{chrom}' in data.obsm.keys() for chrom in chrom_names]) and not force:
+        log.log(f'Found existing insertion matrices for {savename}, skipping fragments to insertions conversion', calling_file = 'run_scprinter')
+        data.close()
+        return
+    chrom_lengths = refs["reference_seq_length"].to_numpy()
+
+    chrom_ends = np.cumsum(chrom_lengths, dtype=np.int64)
+    chrom_starts = np.concatenate(([0], chrom_ends[:-1]))
+    n_cells = len(data.obs_names)
+    data.close()
+
+    # convert fragments to insertions, batch by batch
+    tasks = []
+    batch_size = 2000
+    for batch_id, row_start in enumerate(range(0, n_cells, batch_size)):
+        row_end = min(row_start + batch_size, n_cells)
+        tasks.append((savename, batch_id, row_start, row_end, chrom_names, chrom_starts, chrom_ends, tmpdir))
+    ctx = mp.get_context('spawn')
+    with ctx.Pool(processes = min(n_cpu, len(tasks))) as pool:
+        for _ in tqdm(pool.imap_unordered(_scprinter_frag2insertions, tasks), total = len(tasks), desc = 'Converting fragments to insertions'):
+            pass
+
+    # collect temp files and write to the same dataset
+    data = snap.read(savename, backed = 'r+')
+    for chrom in tqdm(chrom_names, desc = 'Combining insertion matrices by chromosome'):
+        matrices = []
+        for batch_id in range(len(tasks)):
+            matrices.append(snap.read_npz(f'{tmpdir}/{chrom}_batch_{batch_id:06d}.npz'))
+        data.obsm[f'insertion_{chrom}'] = snap.vstack(matrices, format = 'csr').tocsc()
+        del matrices
+        gc.collect()
+    data.close()
+    return scp.load_printer(savename, genome = genome)
+
+
 def run_scprinter(dataset, prefix, outdir, worker = 0, cell_type = ['cell_type'], embedding = ['X_umap'], seed = 19260817, force = False, savedir = None, **kwargs):
+    # region: check input files and environment
     files = glob.glob(f'{proj.project_root}/raw/{dataset}/{prefix}.tsv*')
     if os.path.isdir(f'{proj.project_root}/raw/{dataset}/{prefix}'):
         files += glob.glob(f'{proj.project_root}/raw/{dataset}/{prefix}/*.tsv*')
     files = [f for f in files if not f.endswith('.tbi')] # remove index files
+    # require files to be gzipped tsv files
+    for i, f in enumerate(files):
+        if f.find('.tsv') == -1:
+            log.error(f'scPrinter only supports TSV formatted fragment files as input, check data for {dataset}/{prefix}', calling_file = 'run_scprinter')
+            raise RuntimeError()
+        if not f.endswith('.gz'):
+            log.log(f'Gzipping fragment file {f} for scPrinter', calling_file = 'run_scprinter')
+            os.system(f'bgzip -@ {n_cpu} {f}') # block gzip supports multithreading
+            files[i] = f'{f}.gz'
     metadata = pd.read_table(f'{proj.project_root}/raw/{dataset}/{prefix}.metadata.txt', index_col = 0)
     test_row = pd.read_table(files[0], nrows = 1, header = None, comment = '#')
     if test_row.iloc[0,3] not in metadata.index:
@@ -742,11 +974,13 @@ def run_scprinter(dataset, prefix, outdir, worker = 0, cell_type = ['cell_type']
     if not gpu and worker >= 0:
         log.error('GPU is required for scPrinter and chromVAR, specify worker = -1 only for preprocessing', calling_file = 'run_scprinter')
         raise RuntimeError()
+    # endregion
 
     # preprocessing step: only CPU is needed
     import scprinter as scp
     import scanpy as sc
-    import anndata as ad
+    import snapatac2 as snap
+    import hdf5plugin # required to read h5ad files for scprinter
 
     out_prefix = prefix.replace('_fragments','')
     printer_file = f'{outdir}/{out_prefix}.scprinter.h5ad'
@@ -758,13 +992,22 @@ def run_scprinter(dataset, prefix, outdir, worker = 0, cell_type = ['cell_type']
         if gpu: log.error('Preprocessing should be run on CPU, please specify worker = -1', calling_file = 'run_scprinter')
 
         log.log(f'Creating the scPrinter object at {printer_file}', calling_file = 'run_scprinter')
+        # replacing the original scPrinter import_fragments which is very slow
         if not os.path.isfile(printer_file) or force:
-            printer = scp.pp.import_fragments(
-                files, barcodes = [None]*len(files),
-                savename = printer_file,
+            # printer = scp.pp.import_fragments(
+            #     files, barcodes = [None]*len(files),
+            #     savename = printer_file,
+            #     genome = scp.genome.hg38,
+            # )
+            printer = _scprinter_import_data(
+                path = files,
+                barcodes = [None]*len(files),
                 genome = scp.genome.hg38,
-                low_memory = False # TO CHECK
+                savename = printer_file,
+                sample_names = [None] * len(files),
+                force = force,
             )
+
         else: printer = scp.load_printer(printer_file, genome = scp.genome.hg38)
 
         log.log(f'Calling peaks for seq2PRINT {dataset}/{out_prefix}', calling_file = 'run_scprinter')
