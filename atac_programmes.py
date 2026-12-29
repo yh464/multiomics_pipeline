@@ -754,7 +754,7 @@ def _scprinter_import_single_file(args):
     data.obs["frag_sample_name"] = [sample_name] * n_cells
     data.obs['plus_shift'] = [plus_shift] * n_cells
     data.obs['minus_shift'] = [minus_shift] * n_cells
-    if 'tsse' not in data.obs.columns or force:
+    if not data.obs.__contains__('tsse') or force: # data.obs.columns does not work for snap objects, use __contains__ instead
         snap.metrics.tsse(data, genome.fetch_gff())
     data.close()
     return output_path
