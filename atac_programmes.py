@@ -756,6 +756,7 @@ def _scprinter_import_single_file(args):
     data.obs['minus_shift'] = [minus_shift] * n_cells
     if not data.obs.__contains__('tsse') or force: # data.obs.columns does not work for snap objects, use __contains__ instead
         snap.metrics.tsse(data, genome.fetch_gff())
+        log.log(f'Calculated TSSE for {path}', calling_file = 'run_scprinter')
     data.close()
     return output_path
 
@@ -905,6 +906,7 @@ def _scprinter_import_data(path, barcodes, genome, savename, sample_names = None
         _scprinter_import_single_file((path[0], barcodes[0], genome, savename, sample_names[0], force, kwargs))
 
     # change the original frags_to_insertions bit
+    log.log(f'Converting fragments to insertions for {savename}', calling_file = 'run_scprinter')
     data = snap.read(savename, backed = 'r')
     refs = data.uns['reference_sequences']
     chrom_names = refs["reference_seq_name"].to_numpy()
@@ -926,7 +928,7 @@ def _scprinter_import_data(path, barcodes, genome, savename, sample_names = None
         row_end = min(row_start + batch_size, n_cells)
         tasks.append((savename, batch_id, row_start, row_end, chrom_names, chrom_starts, chrom_ends, tmpdir))
     ctx = mp.get_context('spawn')
-    with ctx.Pool(processes = min(n_cpu, len(tasks))) as pool:
+    with ctx.Pool(processes = min(int(n_cpu/4), len(tasks))) as pool:
         for _ in tqdm(pool.imap_unordered(_scprinter_frag2insertions, tasks), total = len(tasks), desc = 'Converting fragments to insertions'):
             pass
 
