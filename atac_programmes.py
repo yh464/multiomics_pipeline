@@ -857,6 +857,7 @@ def _scprinter_frag2insertions(args):
 
 def _scprinter_import_data(path, barcodes, genome, savename, sample_names = None, force = False, **kwargs):
     import snapatac2 as snap
+    import h5py
     from scipy import sparse
     import scprinter as scp
     import multiprocessing as mp
@@ -875,6 +876,7 @@ def _scprinter_import_data(path, barcodes, genome, savename, sample_names = None
     tmpdir = f'{outdir}/temp'
     os.makedirs(tmpdir, exist_ok = True)
 
+    # import fragments
     if len(path) > 1:
         # try loading the entire combined dataset if present
         try:
@@ -940,15 +942,23 @@ def _scprinter_import_data(path, barcodes, genome, savename, sample_names = None
             pass
 
     # collect temp files and write to the same dataset
-    data = snap.read(savename, backed = 'r+')
+    data = h5py.File(savename, 'r+')
     for chrom in chrom_names:
-        if f'insertion_{chrom}' in data.obsm.keys() and not force:
+        if f'insertion_{chrom}' in data['obsm'].keys() and not force:
             log.log(f'Found existing insertion matrix for {chrom} in {savename}, skipping', calling_file = 'run_scprinter')
             continue
         matrices = []
         for batch_id in tqdm(range(len(tasks)), desc = f'Combining batches for {chrom}'):
             matrices.append(sparse.load_npz(f'{tmpdir}/{chrom}_batch_{batch_id:06d}.npz'))
-        data.obsm[f'insertion_{chrom}'] = sparse.csc_matrix(sparse.vstack(matrices, format = 'csr').tocsc())
+        matrices = sparse.vstack(matrices, format = 'csr').tocsc()
+        g = data['obsm'].create_group(f'insertion_{chrom}')
+        g.attrs['encoding-type'] = 'csc_matrix'
+        g.attrs['encoding-version'] = '0.1.0'
+        g.attrs['shape'] = np.asarray(matrices.shape, dtype=np.int64)
+        for field in ['data', 'indices', 'indptr']:
+            g.create_dataset(field, data=getattr(matrices, field), compression='gzip')
+        # data.obsm[f'insertion_{chrom}'] = sparse.csc_matrix(sparse.vstack(matrices, format = 'csr').tocsc())
+        # writing using the snap rust backend is very slow, writing directly to h5py backend
         del matrices
         gc.collect()
     data.close()
