@@ -773,7 +773,6 @@ def _scprinter_frag2insertions(args):
     # data = snap.read(path, backed = 'r')
     data = h5py.File(path, 'r')
     n_cells = row_end - row_start
-    log.log(f'Converting fragments to insertions. Batch {batch_id} with {n_cells} cells', calling_file = 'run_scprinter')
 
     try:
         if 'fragment_paired' in data['obsm'].keys():
@@ -854,7 +853,6 @@ def _scprinter_frag2insertions(args):
 
             matrix.sum_duplicates()
             save_npz(f'{output_dir}/{chrom}_batch_{batch_id:06d}.npz', matrix)
-            log.info(f'Saved insertion matrix for batch {batch_id}/{chrom}')
             del matrix, keep, local_positions, local_rows
 
         return batch_id
@@ -941,7 +939,7 @@ def _scprinter_import_data(path, barcodes, genome, savename, sample_names = None
         row_end = min(row_start + batch_size, n_cells)
         tasks.append((savename, batch_id, row_start, row_end, chrom_names, chrom_starts, chrom_ends, tmpdir))
     ctx = mp.get_context('spawn')
-    with ctx.Pool(processes = min(int(n_cpu/4), len(tasks))) as pool:
+    with ctx.Pool(processes = min(n_cpu, len(tasks))) as pool:
         for _ in tqdm(pool.imap_unordered(_scprinter_frag2insertions, tasks), total = len(tasks), desc = 'Converting fragments to insertions'):
             pass
 
