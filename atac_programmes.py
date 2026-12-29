@@ -969,6 +969,11 @@ def _scprinter_import_data(path, barcodes, genome, savename, sample_names = None
         ds = data['uns'].create_dataset('genome', data = genome.name.encode('utf-8'), dtype = h5py.string_dtype(encoding='utf-8'))
         ds.attrs['encoding-type'] = 'string'
         ds.attrs['encoding-version'] = '0.2.0'
+    if 'unique_string' not in data['uns'].keys():
+        prefix = os.path.basename(savename).replace('.h5ad','')
+        ds = data['uns'].create_dataset('unique_string', data = prefix.encode('utf-8'), dtype = h5py.string_dtype(encoding='utf-8'))
+        ds.attrs['encoding-type'] = 'string'
+        ds.attrs['encoding-version'] = '0.2.0'
     data.close()
     return scp.load_printer(savename, genome = genome)
 
