@@ -788,10 +788,7 @@ def _scprinter_frag2insertions(args):
         xb_indptr = x['indptr'][row_start:row_end + 1].astype(np.int64, copy=False)
         xb_indices = x['indices'][xb_indptr[0]:xb_indptr[-1]].astype(np.int64, copy=False)
         xb_values = x['data'][xb_indptr[0]:xb_indptr[-1]].astype(np.int64, copy=False)
-
         xb_indptr -= int(xb_indptr[0]) # make indptr start from 0
-        xb_indices = x['indices'][xb_indptr[0]:xb_indptr[-1]].astype(np.int64, copy=False)
-        xb_values = x['data'][xb_indptr[0]:xb_indptr[-1]].astype(np.int64, copy=False)
 
         plus_shift = data['obs']['plus_shift'][row_start:row_end]
         minus_shift = data['obs']['minus_shift'][row_start:row_end]
@@ -945,6 +942,9 @@ def _scprinter_import_data(path, barcodes, genome, savename, sample_names = None
     # collect temp files and write to the same dataset
     data = snap.read(savename, backed = 'r+')
     for chrom in chrom_names:
+        if f'insertion_{chrom}' in data.obsm.keys() and not force:
+            log.log(f'Found existing insertion matrix for {chrom} in {savename}, skipping', calling_file = 'run_scprinter')
+            continue
         matrices = []
         for batch_id in tqdm(range(len(tasks)), desc = f'Combining batches for {chrom}'):
             matrices.append(sparse.load_npz(f'{tmpdir}/{chrom}_batch_{batch_id:06d}.npz'))
