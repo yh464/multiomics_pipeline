@@ -1169,7 +1169,7 @@ def run_scprinter(dataset, prefix, outdir, worker = 0, cell_type = ['cell_type']
         config_save_path = f'{seq2print_outdir}/{out_prefix}.lora_config.fold{worker - 1}.json'
     )
 
-    fine_tuned_model_path = f'{seq2print_outdir}/{lora_config['savename']}-lora.pt'
+    fine_tuned_model_path = f'{seq2print_outdir}/{lora_config["savename"]}-lora.pt'
     if not os.path.isfile(fine_tuned_model_path) or force:
         log.log(f'Configuring seq2PRINT LoRA fine-tuning for {dataset}/{out_prefix}, fold {worker - 1}', calling_file = 'run_scprinter')
         cmd = ['seq2print_train',
