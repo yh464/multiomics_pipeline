@@ -205,7 +205,7 @@ def main(args):
             cmd = ['python', 'atac_programmes.py', dataset, prefix, '--scprinter', '--cell_type'] + selected_cell_types + ['--embedding'] + embedding
             cmd = ' '.join(cmd)
             scprinter_outdir = os.path.dirname(proj.to_pathname('atac_programmes_scprinter', dataset = dataset, prefix = prefix))
-            if not os.path.isfile(f'{scprinter_outdir}/{prefix}.scprinter.h5ad'.replace('_fragments','')) or args.force:
+            if not os.path.isfile(f'{scprinter_outdir}/{prefix.replace("_fragments", "")}.scprinter.h5ad') or args.force:
                 scprinter_prep_submitter.add(cmd + ' --worker -1')
             for worker_id in range(args.niter + 1): scprinter_submitter.add(cmd + f' --worker {worker_id}')
 
