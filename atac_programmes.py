@@ -1045,13 +1045,14 @@ def run_scprinter(dataset, prefix, outdir, worker = 0, cell_type = ['cell_type']
 
         log.log(f'Calling peaks for chromVAR {dataset}/{out_prefix}', calling_file = 'run_scprinter')
         if not os.path.isfile(cv_file) or not os.path.isfile(peaks_filtered) or not os.path.isfile(cv_matrix) or force:
-            scp.pp.call_peaks(printer = printer, frag_file = files, cell_grouping = [None], group_names = ['chromvar_all'], 
-                preset = 'chromvar', n_jobs = n_cpu, overwrite = not force)
-            cleaned_peaks = pd.DataFrame(printer.uns['peak_calling']['chromvar_all_cleaned'][:])
-            cleaned_peaks.to_csv(cv_file, sep = '\t', index = False, header = False)
+            if not os.path.isfile(cv_file) or force:
+                scp.pp.call_peaks(printer = printer, frag_file = files, cell_grouping = [None], group_names = ['chromvar_all'], 
+                    preset = 'chromvar', n_jobs = n_cpu, overwrite = not force)
+                cleaned_peaks = pd.DataFrame(printer.uns['peak_calling']['chromvar_all_cleaned'][:])
+                cleaned_peaks.to_csv(cv_file, sep = '\t', index = False, header = False)
             cv_adata = scp.pp.make_peak_matrix(printer, regions = cv_file)
             # filter out peaks with zero counts across all cells
-            cv_adata = cv_adata[:, cv_adata.X.nnz(axis = 0) > 0]
+            cv_adata = cv_adata[:, cv_adata.X.count_nonzero(axis = 0) > 0]
             sc.write(cv_matrix, cv_adata)
 
             # filter peaks
