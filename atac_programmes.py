@@ -1050,15 +1050,20 @@ def run_scprinter(dataset, prefix, outdir, worker = 0, cell_type = ['cell_type']
                     preset = 'chromvar', n_jobs = n_cpu, overwrite = not force)
                 cleaned_peaks = pd.DataFrame(printer.uns['peak_calling']['chromvar_all_cleaned'][:])
                 cleaned_peaks.to_csv(cv_file, sep = '\t', index = False, header = False)
-            cv_adata = scp.pp.make_peak_matrix(printer, regions = cv_file)
-            # filter out peaks with zero counts across all cells
-            cv_adata = cv_adata[:, cv_adata.X.count_nonzero(axis = 0) > 0]
-            sc.write(cv_matrix, cv_adata)
+            else: cleaned_peaks = pd.read_table(cv_file, header = None)
+
+            if not os.path.isfile(cv_matrix) or force:
+                cv_adata = scp.pp.make_peak_matrix(printer, regions = cv_file)
+                # filter out peaks with zero counts across all cells
+                cv_adata = cv_adata[:, cv_adata.X.count_nonzero(axis = 0) > 0]
+                sc.write(cv_matrix, cv_adata)
+            else: cv_adata = sc.read(cv_matrix)
 
             # filter peaks
-            coverage = np.array(cv_adata.X.sum(axis = 0)).flatten()
-            filtered_peaks = cleaned_peaks.loc[coverage > 200, :]
-            filtered_peaks.to_csv(peaks_filtered, sep = '\t', index = False, header = False)
+            if not os.path.isfile(peaks_filtered) or force:
+                coverage = np.array(cv_adata.X.sum(axis = 0)).flatten()
+                filtered_peaks = cleaned_peaks.loc[coverage > 200, :]
+                filtered_peaks.to_csv(peaks_filtered, sep = '\t', index = False, header = False)
 
     if worker < 0:
         log.log(f'Preprocessing completed for {dataset}/{out_prefix}. Specify worker = 0 for chromVAR and worker > 0 for seq2PRINT', calling_file = 'run_scprinter')
