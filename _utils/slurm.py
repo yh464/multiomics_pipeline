@@ -437,4 +437,5 @@ def get_slurm_config():
     mem_per_task_mb = int(os.environ['SLURM_MEM_PER_CPU']) * n_cpu_per_task if 'SLURM_MEM_PER_CPU' in os.environ else \
         total_mem_bytes / (1024 * 1024) / n_cpu_on_node * n_cpu_per_task
 
+    _logger.log(f'SLURM config: {n_cpu_per_task} CPUs per task, {mem_per_task_mb:.2f} MB memory per task')
     return n_cpu_per_task, mem_per_task_mb
