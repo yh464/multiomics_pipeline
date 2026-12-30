@@ -1057,7 +1057,7 @@ def run_scprinter(dataset, prefix, outdir, worker = 0, cell_type = ['cell_type']
 
             # filter peaks
             coverage = np.array(cv_adata.X.sum(axis = 0)).flatten()
-            filtered_peaks = cleaned_peaks.loc[coverage > 0, :]
+            filtered_peaks = cleaned_peaks.loc[coverage > 200, :]
             filtered_peaks.to_csv(peaks_filtered, sep = '\t', index = False, header = False)
 
     if worker < 0:
