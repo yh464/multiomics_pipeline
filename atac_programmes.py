@@ -1126,7 +1126,7 @@ def run_scprinter(dataset, prefix, outdir, worker = 0, cell_type = ['cell_type']
         config_save_path = f'{seq2print_outdir}/{out_prefix}.config.fold{worker - 1}.json'
         )
 
-    pretrained_model_path = f'{seq2print_outdir}/{model_config['savename']}-pretrained.pt'
+    pretrained_model_path = f'{seq2print_outdir}/{model_config["savename"]}-pretrained.pt'
     if not os.path.isfile(pretrained_model_path) or force:
         log.log(f'Running seq2PRINT on GPU for {dataset}/{out_prefix} fold {worker - 1}', calling_file = 'run_scprinter')
         cmd = ['seq2print_train',
