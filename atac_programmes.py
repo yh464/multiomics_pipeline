@@ -1154,7 +1154,7 @@ def run_scprinter(dataset, prefix, outdir, worker = 0, cell_type = ['cell_type']
     log.log(f'Configuring seq2PRINT LoRA fine-tuning based on {cell_type[0]}', calling_file = 'run_scprinter')
     grouping = metadata.loc[:, [cell_type[0]]].copy().reset_index(names = 'barcode').rename(columns = {cell_type[0]: 'group'})
     cell_grouping, group_names = scp.utils.df2cell_grouping(printer, grouping)
-    embedding_df = metadata.loc[:,metadata.columns.str.contains(embedding[0])].copy()
+    embedding_df = embedding_df.loc[:, embedding_df.columns.str.contains(rf'{embedding[0]}_\d+')].copy()
 
     lora_config = scp.tl.seq_lora_model_config(
         printer,
