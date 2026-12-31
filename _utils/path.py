@@ -149,10 +149,12 @@ class project():
             else: ppat = '*' + p.split('/')[1] + '*'
             for x in sorted(os.listdir(f'{dirname}/{pdir}')):
                 if not fnmatch(x, f'{ppat}.h5ad') and not fnmatch(x, f'{ppat}.tsv*') and not os.path.isdir(f'{dirname}/{pdir}/{x}'): continue
+                if x.endswith('.tbi') or x.endswith('.csi') or x.endswith('.gzi'): continue
                 prefix = x.replace('.h5ad','').replace('.tsv','').replace('.gz','').replace('.bgz','')
 
                 if os.path.isdir(f'{dirname}/{pdir}/{x}'):
                     files = glob.glob(f'{dirname}/{pdir}/{x}/*.tsv*')
+                    files = [f for f in files if not f.endswith('.tbi') and not f.endswith('.csi') and not f.endswith('.gzi')]
                     if len(files) == 0: continue
                     test_file = files[0]
                     log.log(f'Found ATAC fragments for {pdir}/{x}, which is a directory containing {len(files)} tsv files', calling_file = 'path/find_atac_fragments')
