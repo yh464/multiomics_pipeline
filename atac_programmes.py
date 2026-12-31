@@ -1003,11 +1003,8 @@ def run_scprinter(dataset, prefix, outdir, worker = 0, cell_type = ['cell_type']
     if len(files) == 0: files = glob.glob(f'{proj.project_root}/raw/{dataset}/{prefix}/*.tsv*')
     if len(files) == 0: 
         log.error(f'scPrinter only supports TSV formatted fragment files as input, check data for {dataset}/{prefix}', calling_file = 'run_scprinter')
-
-    gpu = (os.system('nvtop') == 0) # check if GPU is available
-    if not gpu and worker >= 0:
-        log.error('GPU is required for scPrinter and chromVAR, specify worker = -1 only for preprocessing', calling_file = 'run_scprinter')
-        raise RuntimeError()
+    
+    gpu = os.environ.get('CUDA_VISIBLE_DEVICES', None) is not None
     # endregion
 
     # preprocessing step: only CPU is needed
