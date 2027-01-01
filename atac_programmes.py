@@ -742,6 +742,7 @@ def _scprinter_import_single_file(args):
     log.log(f'Detected plus_shift = {plus_shift}, minus_shift = {minus_shift} for {path}', calling_file = 'run_scprinter')
     try:
         if force: raise RuntimeError()
+        if not os.path.isfile(output_path): raise FileNotFoundError()
         data = snap.read(output_path)
     except:
         data = snap.pp.import_fragments(
