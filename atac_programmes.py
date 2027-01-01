@@ -884,6 +884,8 @@ def _scprinter_import_data(path, barcodes, genome, savename, sample_names = None
         # try loading the entire combined dataset if present
         try:
             if force: raise RuntimeError()
+            if not os.path.isfile(savename):
+                raise FileNotFoundError()
             data = snap.read(savename)
             log.log(f'Found existing combined dataset {savename}, skipping import', calling_file = 'run_scprinter')
             data.close()
