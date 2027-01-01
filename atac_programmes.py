@@ -1019,6 +1019,7 @@ def run_scprinter(dataset, prefix, outdir, worker = 0, cell_type = ['cell_type']
     peaks_filtered = f'{outdir}/{out_prefix}.scprinter.filtered_peaks.bed'
     cv_file = f'{outdir}/{out_prefix}.scprinter.chromvar_peaks.bed'
     cv_matrix = f'{outdir}/{out_prefix}.scprinter.chromvar_matrix.h5ad'
+    os.makedirs(outdir, exist_ok = True)
     if not os.path.isfile(printer_file) or not os.path.isfile(peaks_file) or not os.path.isfile(cv_file) or not os.path.isfile(cv_matrix) or force:
         if gpu: log.error('Preprocessing should be run on CPU, please specify worker = -1', calling_file = 'run_scprinter')
 
