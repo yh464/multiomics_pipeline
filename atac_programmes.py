@@ -744,6 +744,7 @@ def _scprinter_import_single_file(args):
         if force: raise RuntimeError()
         if not os.path.isfile(output_path): raise FileNotFoundError()
         data = snap.read(output_path)
+        log.log(f'Found existing snap file for {path}, skipping import', calling_file = 'run_scprinter')
     except:
         data = snap.pp.import_fragments(
             path,
