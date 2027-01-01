@@ -78,7 +78,7 @@ def main(args):
         partition = 'icelake-himem', n_cpu = 32, timeout = 720, env = 'sctoolsr')
     scprinter_prep_submitter = array_submitter(name = 'scprinter_prep_batch_' + '_'.join(args.datasets),
         partition = 'icelake-himem', n_cpu = 32, timeout = 720, env = tool['scprinter'])
-    scprinter_submitter = array_submitter(name = 'scprinter_batch_' + '_'.join(args.datasets),
+    scprinter_submitter = array_submitter(name = 'scprinter_batch_' + '_'.join(args.datasets), modules = ['cuda/12.1'],
         partition = 'ampere', n_gpu = 1, timeout = 720, env = tool['scprinter'], dependency = scprinter_prep_submitter)
     
     h5ad = proj.find_h5ad(args.datasets, normalised = False)

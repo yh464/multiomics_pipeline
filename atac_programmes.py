@@ -988,7 +988,7 @@ def run_scprinter(dataset, prefix, outdir, worker = 0, cell_type = ['cell_type']
         if f.find('.tsv') == -1:
             log.error(f'scPrinter only supports TSV formatted fragment files as input, check data for {dataset}/{prefix}', calling_file = 'run_scprinter')
             raise RuntimeError()
-        if not f.endswith('.gz'):
+        if not f.endswith('.gz') and not f.endswith('.bgz'):
             log.log(f'Gzipping fragment file {f} for scPrinter', calling_file = 'run_scprinter')
             os.system(f'bgzip -@ {n_cpu} {f}') # block gzip supports multithreading
             files[i] = f'{f}.gz'

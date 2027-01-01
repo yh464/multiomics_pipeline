@@ -432,6 +432,7 @@ def get_slurm_config():
     total_mem_bytes = pages * page_size
 
     n_cpu_per_task = int(os.environ['SLURM_CPUS_PER_TASK']) if 'SLURM_CPUS_PER_TASK' in os.environ else 4 # use max 4 CPUs in interactive mode
+    if os.environ.get('CUDA_VISIBLE_DEVICES', None) is not None: n_cpu_per_task = len(os.environ['CUDA_VISIBLE_DEVICES'].split(',')) * 32 # 32 CPUs per GPU
     n_cpu_on_node = int(os.environ['SLURM_CPUS_ON_NODE']) if 'SLURM_CPUS_ON_NODE' in os.environ else os.cpu_count()
 
     mem_per_task_mb = int(os.environ['SLURM_MEM_PER_CPU']) * n_cpu_per_task if 'SLURM_MEM_PER_CPU' in os.environ else \
