@@ -744,6 +744,10 @@ def _scprinter_import_single_file(args):
         if force: raise RuntimeError()
         if not os.path.isfile(output_path): raise FileNotFoundError()
         data = snap.read(output_path)
+        n_cells = len(data.obs_names)
+        if n_cells == 0:
+            log.error(f'No cells found in {output_path}, re-importing from {path}', calling_file = 'run_scprinter')
+            raise RuntimeError()
         log.log(f'Found existing snap file for {path}, skipping import', calling_file = 'run_scprinter')
     except:
         data = snap.pp.import_fragments(
@@ -753,8 +757,8 @@ def _scprinter_import_single_file(args):
             chrom_sizes=genome.chrom_sizes,
             **snap_kwargs,
         )
+        n_cells = len(data.obs_names)
 
-    n_cells = len(data.obs_names)
     data.obs['frag_path'] = [str(path)] * n_cells
     data.obs['frag_sample_name'] = [sample_name] * n_cells
     data.obs['plus_shift'] = [plus_shift] * n_cells
