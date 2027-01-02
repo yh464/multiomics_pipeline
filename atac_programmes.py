@@ -1104,7 +1104,7 @@ def run_scprinter(dataset, prefix, outdir, worker = 0, cell_type = ['cell_type']
         log.log(f'Preparing seq2PRINT configuration files for {dataset}/{out_prefix}', calling_file = 'run_scprinter')
         grouping = metadata.loc[:, [cell_type[0]]].copy().reset_index(names = 'barcode').rename(columns = {cell_type[0]: 'group'})
         cell_grouping, group_names = scp.utils.df2cell_grouping(printer, grouping)
-        embedding_df = embedding_df.loc[:, embedding_df.columns.str.contains(rf'{embedding[0]}_\d+')].copy()
+        embedding_df = metadata.loc[:, metadata.columns.str.contains(rf'{embedding[0]}_\d+')].copy()
         for w in range(5):
             if not os.path.isfile(f'{outdir}/{out_prefix}.config.fold{w}.json'):
                 log.log(f'Configuring seq2PRINT for all cells, fold {w}', calling_file = 'run_scprinter')
