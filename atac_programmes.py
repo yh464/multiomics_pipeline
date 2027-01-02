@@ -1030,6 +1030,7 @@ def run_scprinter(dataset, prefix, outdir, worker = 0, cell_type = ['cell_type']
     # endregion
 
     # preprocessing step: only CPU is needed
+    os.environ["HDF5_USE_FILE_LOCKING"] = "FALSE"
     import scprinter as scp
     import scanpy as sc
     import snapatac2 as snap
@@ -1142,7 +1143,7 @@ def run_scprinter(dataset, prefix, outdir, worker = 0, cell_type = ['cell_type']
 
     # first run on all cells
     log.log(f'Configuring seq2PRINT for all cells, fold {worker -1}', calling_file = 'run_scprinter')
-    model_config = scp.tl_seq_model_config(printer, region_path = peaks_file,
+    model_config = scp.tl.seq_model_config(printer, region_path = peaks_file,
         cell_grouping = printer.obs_names,
         group_names = ['all'],
         genome = printer.genome,
