@@ -1093,6 +1093,9 @@ def run_scprinter(dataset, prefix, outdir, worker = 0, cell_type = ['cell_type']
                 filtered_peaks = cleaned_peaks.loc[coverage > 200, :]
                 filtered_peaks.to_csv(peaks_filtered, sep = '\t', index = False, header = False)
 
+    # load printer object
+    printer = scp.load_printer(printer_file, genome = scp.genome.hg38)
+
     if not all(os.path.isfile(f'{seq2print_outdir}/{out_prefix}.config.fold{w}.json') for w in range(5)) or \
         not all(os.path.isfile(f'{seq2print_outdir}/{out_prefix}.lora_config.fold{w}.json') for w in range(5)) or force:
 
@@ -1154,9 +1157,6 @@ def run_scprinter(dataset, prefix, outdir, worker = 0, cell_type = ['cell_type']
         devices=[0]
     )
     cp.cuda.set_allocator(rmm_cupy_allocator)
-
-    # load printer object
-    printer = scp.load_printer(printer_file, genome = scp.genome.hg38)
 
     # run chromVAR on GPU
     if worker == 0:
