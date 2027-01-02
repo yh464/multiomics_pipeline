@@ -738,8 +738,6 @@ def _scprinter_import_single_file(args):
     import snapatac2 as snap
     from scprinter.shift_detection import detect_shift
 
-    plus_shift, minus_shift = detect_shift(path, genome = genome)
-    log.log(f'Detected plus_shift = {plus_shift}, minus_shift = {minus_shift} for {path}', calling_file = 'run_scprinter')
     try:
         if force: raise RuntimeError()
         if not os.path.isfile(output_path): raise FileNotFoundError()
@@ -759,6 +757,13 @@ def _scprinter_import_single_file(args):
         )
         n_cells = len(data.obs_names)
 
+    if all([data.obs.__contains__(x) for x in ['frag_path', 'frag_sample_name', 'plus_shift', 'minus_shift', 'tsse']]) and not force:
+        data.close()
+        log.log(f'Found existing metadata for {path}, skipping metadata addition', calling_file = 'run_scprinter')
+        return output_path
+    
+    plus_shift, minus_shift = detect_shift(path, genome = genome)
+    log.log(f'Detected plus_shift = {plus_shift}, minus_shift = {minus_shift} for {path}', calling_file = 'run_scprinter')
     data.obs['frag_path'] = [str(path)] * n_cells
     data.obs['frag_sample_name'] = [sample_name] * n_cells
     data.obs['plus_shift'] = [plus_shift] * n_cells
