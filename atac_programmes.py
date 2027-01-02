@@ -1077,6 +1077,7 @@ def run_scprinter(dataset, prefix, outdir, worker = 0, cell_type = ['cell_type']
                 cv_adata = scp.pp.make_peak_matrix(printer, regions = cv_file)
                 # filter out peaks with zero counts across all cells
                 cv_adata = cv_adata[:, cv_adata.X.count_nonzero(axis = 0) > 0]
+                scp.chromvar.sample_bg_peaks(cv_adata, genome=scp.genome.hg38, method='chromvar', niterations=250)
                 sc.write(cv_matrix, cv_adata)
             else: cv_adata = sc.read(cv_matrix)
 
@@ -1121,7 +1122,8 @@ def run_scprinter(dataset, prefix, outdir, worker = 0, cell_type = ['cell_type']
             return
 
         cv_adata = sc.read(cv_matrix)
-        scp.chromvar.sample_bg_peaks(cv_adata, genome=scp.genome.hg38, method='chromvar', niterations=250)
+        if 'bg_freq' not in cv_adata.uns.keys():
+            scp.chromvar.sample_bg_peaks(cv_adata, genome=scp.genome.hg38, method='chromvar', niterations=250)
         motif = scp.motifs.FigR_Human_Motifs(scp.genome.hg38,
             bg=list(cv_adata.uns['bg_freq']),
             n_jobs=100, # deliberately set to a higher number
@@ -1142,9 +1144,9 @@ def run_scprinter(dataset, prefix, outdir, worker = 0, cell_type = ['cell_type']
     log.log(f'Temporary directory for seq2PRINT: {tmpdir}', calling_file = 'run_scprinter')
 
     # first run on all cells
-    log.log(f'Configuring seq2PRINT for all cells, fold {worker -1}', calling_file = 'run_scprinter')
+    log.log(f'Configuring seq2PRINT for all cells, fold {worker - 1}', calling_file = 'run_scprinter')
     model_config = scp.tl.seq_model_config(printer, region_path = peaks_file,
-        cell_grouping = printer.obs_names,
+        cell_grouping = [printer.obs_names],
         group_names = ['all'],
         genome = printer.genome,
         fold = worker - 1,
