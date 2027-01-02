@@ -773,7 +773,7 @@ def _scprinter_import_single_file(args):
         snap.metrics.tsse(data, genome.fetch_gff())
         log.log(f'Calculated TSSE for {path}', calling_file = 'run_scprinter')
     data.close()
-    return output_path
+    return sample_name, output_path
 
 def _scprinter_frag2insertions(args):
     (path, batch_id, row_start, row_end, chrom_names, chrom_starts, chrom_ends, output_dir) = args
