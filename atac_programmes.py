@@ -991,6 +991,7 @@ def run_scprinter(dataset, prefix, outdir, worker = 0, cell_type = ['cell_type']
     if os.path.isdir(f'{proj.project_root}/raw/{dataset}/{prefix}'):
         files += glob.glob(f'{proj.project_root}/raw/{dataset}/{prefix}/*.tsv*')
     files = [f for f in files if not f.endswith('.tbi')] # remove index files
+    files.sort()
     # require files to be gzipped tsv files
     for i, f in enumerate(files):
         if f.find('.tsv') == -1:
