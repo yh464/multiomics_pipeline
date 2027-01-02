@@ -1043,6 +1043,12 @@ def run_scprinter(dataset, prefix, outdir, worker = 0, cell_type = ['cell_type']
     cv_file = f'{outdir}/{out_prefix}.scprinter.chromvar_peaks.bed'
     cv_matrix = f'{outdir}/{out_prefix}.scprinter.chromvar_matrix.h5ad'
     os.makedirs(outdir, exist_ok = True)
+
+    seq2print_outdir = f'{outdir}/seq2print'
+    tmpdir = f'{outdir}/temp'
+    os.makedirs(seq2print_outdir, exist_ok=True)
+    os.makedirs(tmpdir, exist_ok=True)
+
     if not os.path.isfile(printer_file) or not os.path.isfile(peaks_file) or not os.path.isfile(cv_file) or not os.path.isfile(cv_matrix) or force:
         if gpu: log.error('Preprocessing should be run on CPU, please specify worker = -1', calling_file = 'run_scprinter')
 
@@ -1086,6 +1092,46 @@ def run_scprinter(dataset, prefix, outdir, worker = 0, cell_type = ['cell_type']
                 coverage = np.array(cv_adata.X.sum(axis = 0)).flatten()
                 filtered_peaks = cleaned_peaks.loc[coverage > 200, :]
                 filtered_peaks.to_csv(peaks_filtered, sep = '\t', index = False, header = False)
+
+    if not all(os.path.isfile(f'{seq2print_outdir}/{out_prefix}.config.fold{w}.json') for w in range(5)) or \
+        not all(os.path.isfile(f'{seq2print_outdir}/{out_prefix}.lora_config.fold{w}.json') for w in range(5)) or force:
+
+        if gpu: log.error('Preprocessing should be run on CPU, please specify worker = -1', calling_file = 'run_scprinter')
+
+        log.log(f'Preparing seq2PRINT configuration files for {dataset}/{out_prefix}', calling_file = 'run_scprinter')
+        grouping = metadata.loc[:, [cell_type[0]]].copy().reset_index(names = 'barcode').rename(columns = {cell_type[0]: 'group'})
+        cell_grouping, group_names = scp.utils.df2cell_grouping(printer, grouping)
+        embedding_df = embedding_df.loc[:, embedding_df.columns.str.contains(rf'{embedding[0]}_\d+')].copy()
+        for w in range(5):
+            if not os.path.isfile(f'{outdir}/{out_prefix}.config.fold{w}.json'):
+                log.log(f'Configuring seq2PRINT for all cells, fold {w}', calling_file = 'run_scprinter')
+                model_config = scp.tl.seq_model_config(printer, region_path = peaks_file,
+                    cell_grouping = [printer.obs_names],
+                    group_names = ['all'],
+                    genome = printer.genome,
+                    fold = w,
+                    overwrite_bigwig = False,
+                    model_name = f'{out_prefix}_all_cells',
+                    config_save_path = f'{seq2print_outdir}/{out_prefix}.config.fold{w}.json'
+                )
+
+            if not os.path.isfile(f'{outdir}/{out_prefix}.lora_config.fold{w}.json'):
+                log.log(f'Configuring seq2PRINT LoRA fine-tuning based on {cell_type[0]}', calling_file = 'run_scprinter')
+                lora_config = scp.tl.seq_lora_model_config(
+                    printer,
+                    region_path = peaks_file,
+                    cell_grouping = cell_grouping,
+                    group_names = group_names,
+                    embeddings = embedding_df,
+                    genome = printer.genome,
+                    pretrain_model = pretrained_model_path,
+                    overwrite_barcode = False,
+                    model_name = f'{out_prefix}_lora',
+                    fold = w,
+                    model_config = f'{seq2print_outdir}/{out_prefix}.config.fold{w}.json',
+                    additional_lora_config = {'lr': 3e-5},
+                    config_save_path = f'{seq2print_outdir}/{out_prefix}.lora_config.fold{w}.json'
+                )
 
     if worker < 0:
         log.log(f'Preprocessing completed for {dataset}/{out_prefix}. Specify worker = 0 for chromVAR and worker > 0 for seq2PRINT', calling_file = 'run_scprinter')
@@ -1136,25 +1182,11 @@ def run_scprinter(dataset, prefix, outdir, worker = 0, cell_type = ['cell_type']
         return
 
     # if worker > 0, each worker is a fold validation for seq2PRINT
-    seq2print_outdir = f'{outdir}/seq2print'
-    tmpdir = f'{outdir}/temp'
-    os.makedirs(seq2print_outdir, exist_ok=True)
-    os.makedirs(tmpdir, exist_ok=True)
     import json
     log.log(f'Temporary directory for seq2PRINT: {tmpdir}', calling_file = 'run_scprinter')
 
     # first run on all cells
-    log.log(f'Configuring seq2PRINT for all cells, fold {worker - 1}', calling_file = 'run_scprinter')
-    model_config = scp.tl.seq_model_config(printer, region_path = peaks_file,
-        cell_grouping = [printer.obs_names],
-        group_names = ['all'],
-        genome = printer.genome,
-        fold = worker - 1,
-        overwrite_bigwig = not force,
-        model_name = f'{out_prefix}_all_cells',
-        config_save_path = f'{seq2print_outdir}/{out_prefix}.config.fold{worker - 1}.json'
-        )
-
+    model_config = json.load(open(f'{seq2print_outdir}/{out_prefix}.config.fold{worker - 1}.json'))
     pretrained_model_path = f'{seq2print_outdir}/{model_config["savename"]}-pretrained.pt'
     if not os.path.isfile(pretrained_model_path) or force:
         log.log(f'Running seq2PRINT on GPU for {dataset}/{out_prefix} fold {worker - 1}', calling_file = 'run_scprinter')
@@ -1177,27 +1209,7 @@ def run_scprinter(dataset, prefix, outdir, worker = 0, cell_type = ['cell_type']
     #     temp_dir = tmpdir, model_dir = seq2print_outdir, data_dir = outdir, gpus = cuda_visible_devices, verbose = True, launch = True)
 
     # then fine tune with cell type labels
-    log.log(f'Configuring seq2PRINT LoRA fine-tuning based on {cell_type[0]}', calling_file = 'run_scprinter')
-    grouping = metadata.loc[:, [cell_type[0]]].copy().reset_index(names = 'barcode').rename(columns = {cell_type[0]: 'group'})
-    cell_grouping, group_names = scp.utils.df2cell_grouping(printer, grouping)
-    embedding_df = embedding_df.loc[:, embedding_df.columns.str.contains(rf'{embedding[0]}_\d+')].copy()
-
-    lora_config = scp.tl.seq_lora_model_config(
-        printer,
-        region_path = peaks_file,
-        cell_grouping = cell_grouping,
-        group_names = group_names,
-        embeddings = embedding_df,
-        genome = printer.genome,
-        pretrain_model = pretrained_model_path,
-        overwrite_barcode = not force,
-        model_name = f'{out_prefix}_lora',
-        fold = worker - 1,
-        model_config = f'{seq2print_outdir}/{out_prefix}.config.fold{worker - 1}.json',
-        additional_lora_config = {'lr': 3e-5},
-        config_save_path = f'{seq2print_outdir}/{out_prefix}.lora_config.fold{worker - 1}.json'
-    )
-
+    lora_config = json.load(open(f'{seq2print_outdir}/{out_prefix}.lora_config.fold{worker - 1}.json'))
     fine_tuned_model_path = f'{seq2print_outdir}/{lora_config["savename"]}-lora.pt'
     if not os.path.isfile(fine_tuned_model_path) or force:
         log.log(f'Configuring seq2PRINT LoRA fine-tuning for {dataset}/{out_prefix}, fold {worker - 1}', calling_file = 'run_scprinter')

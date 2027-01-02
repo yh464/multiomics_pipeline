@@ -210,6 +210,8 @@ def main(args):
                 not os.path.isfile(f'{scprinter_outdir}/{out_prefix}.scprinter.seq2print_peaks.bed') or \
                 not os.path.isfile(f'{scprinter_outdir}/{out_prefix}.scprinter.chromvar_peaks.bed') or \
                 not os.path.isfile(f'{scprinter_outdir}/{out_prefix}.scprinter.chromvar_matrix.h5ad') or \
+                not os.path.isfile(f'{scprinter_outdir}/{out_prefix}.config.fold4.json') or \
+                not os.path.isfile(f'{scprinter_outdir}/{out_prefix}.lora_config.fold4.json') or \
                 args.force:
                 scprinter_prep_submitter.add(cmd + ' --worker -1')
             for worker_id in range(args.niter + 1): scprinter_submitter.add(cmd + f' --worker {worker_id}')
