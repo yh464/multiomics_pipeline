@@ -744,6 +744,7 @@ def _scprinter_import_single_file(args):
         data = snap.read(output_path)
         n_cells = len(data.obs_names)
         if n_cells == 0:
+            data.close()
             log.error(f'No cells found in {output_path}, re-importing from {path}', calling_file = 'run_scprinter')
             raise RuntimeError()
         log.log(f'Found existing snap file for {path}, skipping import', calling_file = 'run_scprinter')
