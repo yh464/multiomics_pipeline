@@ -773,7 +773,7 @@ def _scprinter_import_single_file(args):
         snap.metrics.tsse(data, genome.fetch_gff())
         log.log(f'Calculated TSSE for {path}', calling_file = 'run_scprinter')
     data.close()
-    return sample_name, output_path
+    return output_path
 
 def _scprinter_frag2insertions(args):
     (path, batch_id, row_start, row_end, chrom_names, chrom_starts, chrom_ends, output_dir) = args
@@ -905,10 +905,12 @@ def _scprinter_import_data(path, barcodes, genome, savename, sample_names = None
             # run in parallel, writing to temporary files and merging later
             log.log(f'Importing {len(path)} fragment files in parallel using {n_cpu} CPUs', calling_file = 'run_scprinter')
             tasks = []
+            outputs = []
             for file, barcode, sample_name in zip(path, barcodes, sample_names):
                 prefix = os.path.basename(file).replace('.tsv.gz','').replace('.tsv','')
                 output_path = f'{tmpdir}/{prefix}.fragments.h5ad'
                 tasks.append((file, barcode, genome, output_path, sample_name, force, kwargs))
+                outputs.append((prefix, output_path))
             ctx = mp.get_context('spawn')
             results = []
             with ProcessPoolExecutor(max_workers = n_cpu, mp_context = ctx) as pool:
@@ -917,7 +919,7 @@ def _scprinter_import_data(path, barcodes, genome, savename, sample_names = None
                     results.append(future.result())
             
             # combine into one file
-            dataset = snap.AnnDataSet(adatas = results, filename = f'{tmpdir}/combined.fragments.h5ad')
+            dataset = snap.AnnDataSet(adatas = outputs, filename = f'{tmpdir}/combined.fragments.h5ad')
             data = snap.AnnData(filename = savename)
             data.obs = dataset.obs[:]
             data.obs_names = dataset.obs_names[:] if sample_names is None else [
