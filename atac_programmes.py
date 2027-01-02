@@ -899,6 +899,11 @@ def _scprinter_import_data(path, barcodes, genome, savename, sample_names = None
             if not os.path.isfile(savename):
                 raise FileNotFoundError()
             data = snap.read(savename)
+            if len(data.obs_names) == 0 or 'reference_sequences' not in data.uns.keys() or (
+                'fragment_paired' not in data.obsm.keys() and 'fragment_single' not in data.obsm.keys()):
+                data.close()
+                log.error(f'Existing combined dataset {savename} is invalid, re-importing', calling_file = 'run_scprinter')
+                raise RuntimeError()
             log.log(f'Found existing combined dataset {savename}, skipping import', calling_file = 'run_scprinter')
             data.close()
         except:
@@ -921,11 +926,9 @@ def _scprinter_import_data(path, barcodes, genome, savename, sample_names = None
             # combine into one file
             dataset = snap.AnnDataSet(adatas = outputs, filename = f'{tmpdir}/combined.fragments.h5ad')
             data = snap.AnnData(filename = savename)
-            data.obs = dataset.obs[:]
-            print(data.obs.head())
-            print(dataset.obs_names[:5], dataset.obs['frag_sample_name'][:5])
-            data.obs_names = dataset.obs_names[:] if sample_names is None else [
-                f'{sample}_{cell}' for sample, cell in zip(dataset.obs['frag_sample_name'], dataset.obs_names)]
+            data.obs = dataset.adatas.obs[:]
+            data.obs_names = dataset.obs_names[:] if all([x == '' for x in sample_names]) else [
+                f'{sample}_{cell}' for sample, cell in zip(dataset.adatas.obs[:]['frag_sample_name'], dataset.obs_names[:])]
             for key in dataset.adatas.obsm.keys():
                 if key.startswith('fragment_'):
                     data.obsm[key] = dataset.adatas.obsm[key]
