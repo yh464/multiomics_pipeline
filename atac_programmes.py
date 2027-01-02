@@ -922,6 +922,8 @@ def _scprinter_import_data(path, barcodes, genome, savename, sample_names = None
             dataset = snap.AnnDataSet(adatas = outputs, filename = f'{tmpdir}/combined.fragments.h5ad')
             data = snap.AnnData(filename = savename)
             data.obs = dataset.obs[:]
+            print(data.obs.head())
+            print(dataset.obs_names[:5], dataset.obs['frag_sample_name'][:5])
             data.obs_names = dataset.obs_names[:] if sample_names is None else [
                 f'{sample}_{cell}' for sample, cell in zip(dataset.obs['frag_sample_name'], dataset.obs_names)]
             for key in dataset.adatas.obsm.keys():
